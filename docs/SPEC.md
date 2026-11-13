@@ -22,7 +22,7 @@ Inclus :
 Exclus du périmètre fonctionnel V0 : contenu détaillé du dashboard, suivi des
 applications, service Windows, serveur, service cloud et mesure antérieure au
 démarrage du programme. Le shell P1.3.1 et l’historique graphique P1.3.3 sont
-des extensions d’interface décrites dans la [spécification UI](./UI_SPEC.md).
+des extensions d’interface décrites dans la [spécification UI](UI_SPEC.md).
 
 ## Règles de comptabilisation
 
@@ -33,7 +33,7 @@ des extensions d’interface décrites dans la [spécification UI](./UI_SPEC.md)
   calendrier local. Les durées ne proviennent jamais d’une soustraction des
   heures système. Une correction UTC ouvre une époque distincte : ses dates
   civiles peuvent se recouvrir avec les précédentes, sans double comptage des
-  durées monotones. Voir [TEMPORAL_ENGINE.md](./TEMPORAL_ENGINE.md).
+  durées monotones. Voir [TEMPORAL_ENGINE.md](TEMPORAL_ENGINE.md).
 - Une période dont l’état d’éveil est incertain suspend le suivi et signale
   « Mesure incertaine ». Elle est exclue sans estimation silencieuse ; seule
   une reprise ou un déverrouillage explicite permet de réconcilier l’état.
@@ -110,7 +110,7 @@ des extensions d’interface décrites dans la [spécification UI](./UI_SPEC.md)
 - Les bitmaps PNG sont décodés et mis en cache à la taille du widget ; les
   éléments textuels et l’état sont dessinés par Direct2D/DirectWrite. Les
   ressources fournies restent provisoires ; leur composition est documentée
-  dans la [spécification UI](./UI_SPEC.md).
+  dans la [spécification UI](UI_SPEC.md).
 - Les préférences de position, d’état et d’épinglage ne sont pas persistées
   dans P1.3.1. Le dashboard P1.3.1 possède une fenêtre indépendante
   redimensionnable, l’icône Chronox et la navigation vers trois pages. La vue
@@ -188,4 +188,4 @@ pas validés par les seuls tests automatisés ou la CI.
 Le moteur V2 est compilé et validé sur bases temporaires, sans installation ni
 migration de la base utilisateur. Le passage sur les données réelles reste
 soumis à autorisation explicite après qualification. Le rapport de validation
-est [TEMPORAL_ENGINE_RESULTS.md](./TEMPORAL_ENGINE_RESULTS.md).
+est [TEMPORAL_ENGINE_RESULTS.md](archive/TEMPORAL_ENGINE_RESULTS.md).

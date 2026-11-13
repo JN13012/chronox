@@ -1,5 +1,11 @@
 # Chronox — diagnostic de synchronisation temporelle
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 > Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
 > de processus ou horaires réels masqués selon le fichier. Résultats techniques
 > et date du rapport conservés ; originaux sauvegardés dans une archive privée.
@@ -16,7 +22,7 @@ scénarios simulés exécutés**. Aucun correctif moteur appliqué.
 
 ### Fonctionnement constaté dans les sources
 
-- [`UtcTimestampClock`](../src/core/utc_timestamp_clock.cpp) produit
+- [`UtcTimestampClock`](../../src/core/utc_timestamp_clock.cpp) produit
   `UTC_ancre + (steady_now - steady_ancre)`, en microsecondes. `at()` ne relit
   jamais l'heure système ; il impose un résultat non décroissant.
 - `reanchor()` impose aussi `UTC_ancre >= dernier_timestamp_délivré`. Une
@@ -26,12 +32,12 @@ scénarios simulés exécutés**. Aucun correctif moteur appliqué.
   d'abord les intervalles interrompus à leur checkpoint ; `latestRecordedTimestamp()`
   lit ensuite le maximum des fins enregistrées. Une ancienne fin future peut
   ainsi imposer une avance au nouveau processus.
-- [`main.cpp`](../src/windows/main.cpp) réancre au lancement et à une transition
+- [`main.cpp`](../../src/windows/main.cpp) réancre au lancement et à une transition
   effective `Resumed`, puis persiste les transitions et les checkpoints. Il
   n'existe pas de recalage périodique à l'UTC système ni de traitement de
-  `WM_TIMECHANGE` dans [`WindowsSessionMonitor`](../src/windows/windows_session_monitor.cpp).
+  `WM_TIMECHANGE` dans [`WindowsSessionMonitor`](../../src/windows/windows_session_monitor.cpp).
   Les reprises redondantes sont ignorées avant réancrage.
-- [`SessionTracker`](../src/core/session_tracker.cpp) mesure séparément les durées
+- [`SessionTracker`](../../src/core/session_tracker.cpp) mesure séparément les durées
   en `steady_clock`, seulement pendant `déverrouillée && éveillée`. Les rapports
   SQLite additionnent des différences de timestamps des intervalles ; ils
   n'enregistrent pas une durée monotone indépendante.

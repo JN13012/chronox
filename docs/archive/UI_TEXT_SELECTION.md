@@ -1,5 +1,11 @@
 # Dashboard — légendes et sélection du texte
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 12 novembre 2026.
 
 - Les sept durées de la semaine partagent une même ordonnée en haut du graphique, au-dessus des pistes sombres, indépendamment de la hauteur des barres bleues et y compris pour les valeurs nulles. Chaque durée est centrée horizontalement sur sa barre. Les jours sont centrés sur le même axe. Les calculs et formats de durée restent identiques.

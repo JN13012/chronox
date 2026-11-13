@@ -159,3 +159,10 @@ les principes de confidentialité et les modes d’interface envisagés. Voir
 à valider ; elles ne constituent pas des engagements de livraison.
 Voir [docs/UI_SPEC.md](docs/UI_SPEC.md) pour la spécification proposée de
 l’interface V0.4 et sa référence artistique.
+
+## Archives documentaires
+
+Les [rapports historiques](docs/archive/) conservent les résultats de leurs
+étapes et ne décrivent pas nécessairement le produit courant. Les
+[mesures antérieures P1/P1.2](docs/archive/PERFORMANCE_BASELINE.md) sont séparées
+des protocoles actuels. La [revue E2.2](docs/E2_2_TITANIUM_PROTOTYPE.md) reste active.

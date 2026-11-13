@@ -1,5 +1,11 @@
 # Chronox V3 — Audit UX/UI avant refonte
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 > Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
 > de processus ou horaires réels masqués selon le fichier. Résultats techniques
 > et date du rapport conservés ; originaux sauvegardés dans une archive privée.
@@ -43,8 +49,8 @@ La minuterie widget est de 1 s seulement lorsqu'il est déployé, visible et que
 
 ### Références disponibles et effectivement examinées
 
-- [Chronomètre Chronox futuriste en titane](../assets/references/Chronomètre%20Chronox%20futuriste%20en%20titane.png), SHA-256 `B8460C1220D27FE01B24933E9E44A019BDC15335D0CC9EF8C0784A4E03C4C695`.
-- [Référence nommée dans UI_SPEC](../assets/references/chronox-widget-reference.png), SHA-256 `6435987CE01D83F2F03353C7B2881CA927C5B014747D29EF901E29DC3FA935AF`.
+- [Chronomètre Chronox futuriste en titane](../../assets/references/Chronom%C3%A8tre%20Chronox%20futuriste%20en%20titane.png), SHA-256 `B8460C1220D27FE01B24933E9E44A019BDC15335D0CC9EF8C0784A4E03C4C695`.
+- [Référence nommée dans UI_SPEC](../../assets/references/chronox-widget-reference.png), SHA-256 `6435987CE01D83F2F03353C7B2881CA927C5B014747D29EF901E29DC3FA935AF`.
 - Les deux images ne sont pas identiques : positions des flèches, libellés horaires, organisation basse et graduations diffèrent. Conserver la version titane comme référence de comparaison demandée ; faire approuver une composition unique avant production.
 - Une autre image, `Chronomètre futuriste CHRONOX en métal précieux.png`, est déjà supprimée localement. Ne pas la restaurer : **la référence titane demandée est disponible**.
 

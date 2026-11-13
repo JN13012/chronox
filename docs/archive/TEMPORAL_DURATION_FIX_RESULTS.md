@@ -1,5 +1,11 @@
 # Correction de duration() — 10 novembre 2026
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 **Verdict : PASS pour le correctif et la répétition isolée.** Aucune mise en
 service réelle effectuée ; autorisation explicite toujours requise.
 

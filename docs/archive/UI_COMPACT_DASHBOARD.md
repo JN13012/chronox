@@ -1,5 +1,11 @@
 # Dashboard compact — 12 novembre 2026
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 - Cartes de cumul : hauteur usuelle de 114 DIP au lieu de154, soit environ26 % de moins. L'espace des valeurs principales passe de64 à40 DIP lorsqu'elles tiennent sur une ligne ; les chiffres restent entre24 et28 DIP. DirectWrite conserve64 DIP pour les très grands cumuls et jusqu'à38 DIP pour une activité sur deux lignes : aucune troncature pour réduire artificiellement la carte.
 - État « Session en cours / Activité : Actif » flottant, sans fond ni bordure ; seul le point d'état est conservé.
 - Les paragraphes de couverture et d'incertitude demandés sont supprimés de Vue générale et Historique, sans laisser leur espace vide. « Non mesurée » reste distinct de zéro dans les compteurs ; l'état courant « Mesure incertaine » reste possible.

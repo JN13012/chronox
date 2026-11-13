@@ -1,5 +1,11 @@
 # Dashboard adaptatif — 12 novembre 2026
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 ## Différence entre les compteurs
 
 **Session** : temps comptabilisé pendant que Windows est éveillé et déverrouillé. **Clavier/souris** : temps classé actif suivant les interactions et le seuil d'inactivité ; avec le réglage par défaut, les cinq minutes suivant la dernière interaction sont incluses, puis ce compteur s'arrête jusqu'à une nouvelle interaction validée. Verrouillage et veille le suspendent immédiatement. Si la détection est désactivée, il suit la session prospectivement.

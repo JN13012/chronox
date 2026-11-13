@@ -1,5 +1,11 @@
 # Sélection de page, état et lisibilité — 12 novembre 2026
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 ## Défauts vérifiés et corrections
 
 La sélection précédente était limitée à un bloc et Ctrl+A ne sélectionnait que celui-ci. Le modèle possède maintenant deux extrémités dans le document de blocs DirectWrite : glissement entre textes, copie dans l'ordre de lecture avec retours de ligne, Ctrl+A sur le document complet et maintien de la sélection pendant le défilement. Les actions des boutons restent prioritaires au clic simple. Les textes et valeurs des contrôles Win32 natifs de Paramètres conservent le comportement de ces contrôles : ils ne font pas partie du document DirectWrite. Une couverture absolue de tous les contrôles natifs n'est donc pas revendiquée.

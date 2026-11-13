@@ -1,5 +1,11 @@
 # Dashboard — essai de rendu de la référence française
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 > Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
 > de processus ou horaires réels masqués selon le fichier. Résultats techniques
 > et date du rapport conservés ; originaux sauvegardés dans une archive privée.
@@ -8,7 +14,7 @@
 
 ## Référence et portée
 
-Image fournie : `%USERPROFILE%\Downloads\Tableau de bord Chronox en français.png`, conservée dans [assets/references/chronox-dashboard-reference-fr.png](../assets/references/chronox-dashboard-reference-fr.png).
+Image fournie : `%USERPROFILE%\Downloads\Tableau de bord Chronox en français.png`, conservée dans [assets/references/chronox-dashboard-reference-fr.png](../../assets/references/chronox-dashboard-reference-fr.png).
 SHA-256 de la référence originale privée : `6B41198B7C3534008BE73CD1BC1EEE5DD813C83C84AD4F5B6C8DB66012345A4A`.
 La copie publiée masque désormais les valeurs et horaires d’origine non certifiée
 fictive ; elle sert uniquement de référence artistique. SHA-256 de cette copie :

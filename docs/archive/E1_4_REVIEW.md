@@ -1,5 +1,11 @@
 # Chronox E1.4 — livraison A, B et C
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 > Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
 > de processus ou horaires réels masqués selon le fichier. Résultats techniques
 > et date du rapport conservés ; originaux sauvegardés dans une archive privée.

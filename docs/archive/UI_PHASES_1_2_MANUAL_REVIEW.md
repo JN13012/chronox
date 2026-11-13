@@ -1,5 +1,11 @@
 # Chronox — Revue visuelle manuelle des phases UI 1 et 2
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 Le banc ci-dessous affiche le véritable rendu Win32/Direct2D/DirectWrite du dashboard candidat, avec des données fictives. Il ne crée aucun moteur de suivi, n'ouvre aucune base et ne lit ni n'écrit les préférences utilisateur. Il ne lance pas `chronox.exe` et ne remplace pas l'installation active.
 
 La capture automatique a été tentée avec la compétence Computer Use : canal natif indisponible (`os error 2`). **Les captures réelles et la validation esthétique restent NON TESTÉES.** Ne pas prendre les tests de géométrie pour une approbation graphique.

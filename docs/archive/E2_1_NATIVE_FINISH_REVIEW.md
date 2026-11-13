@@ -1,5 +1,11 @@
 # Chronox — E2.1 : revue du cadre natif et du défilement
 
+> Archive historique : résultats et date de l’étape conservés, sans nouvelle
+> validation. Ce rapport ne décrit pas nécessairement l’état actuel de Chronox.
+> Les commandes se lisent depuis la racine du dépôt et pour la révision citée ;
+> les preuves sous `build/` ou `deployment-archives/` sont locales, non publiées.
+> Référence actuelle : [SPEC](../SPEC.md).
+
 Date : 13 novembre 2026. Arrêt pour revue visuelle avant toute refonte artistique supplémentaire.
 
 ## Livré

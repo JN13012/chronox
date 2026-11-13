@@ -12,7 +12,7 @@ fonctionnalités V0.4 restantes sont **proposées** ou **à valider**. La
 spécification ne constitue pas un engagement de livraison de la version finale.
 
 La spécification technique du suivi et des données reste celle de la
-[spécification V0](./SPEC.md). Cette interface ne change ni le moteur de suivi,
+[spécification V0](SPEC.md). Cette interface ne change ni le moteur de suivi,
 ni les règles de comptabilisation, ni le schéma SQLite.
 
 ## Référence artistique
@@ -137,7 +137,7 @@ que le moteur compte. Le code n’ajoute pas de thread applicatif ni de boucle
 d’attente active ; les transitions continuent d’être reçues par la fenêtre de
 monitoring existante, et la sauvegarde SQLite reste à son rythme d’une minute.
 Les bibliothèques Windows peuvent créer des threads internes, comme le montre
-le comptage du processus dans le [bilan de performance](./PERFORMANCE.md).
+le comptage du processus dans le [bilan de performance](PERFORMANCE.md).
 
 Non inclus dans P1.3.3 : paramètres du dashboard, arcs horaires, plage
 configurable, persistance des préférences et suivi applicatif. La languette et
@@ -150,7 +150,7 @@ des interruptions. Le temps de session mesuré est distinct du temps de travail
 déclaré, qui reste indisponible faute de données déclaratives.
 
 Les mesures de consommation et les résultats de compilation Windows sont
-consignés dans le [protocole de performance](./PERFORMANCE.md) après leur
+consignés dans le [protocole de performance](PERFORMANCE.md) après leur
 exécution ; aucun résultat n’est présumé dans cette spécification.
 
 ## Identité graphique cible

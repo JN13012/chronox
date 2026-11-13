@@ -134,35 +134,11 @@ indirectement des périodes d'interaction.** Le mode/seuil et la couverture du
 suivi sont également conservés localement. Les sauvegardes doivent donc être
 traitées comme des données personnelles.
 
-## Migration réelle V2 → V3 — procédure préparée, non exécutée
+## Procédure historique de migration
 
-1. Obtenir l'autorisation explicite de déploiement. Vérifier le commit, le build
-   Release, CTest et l'empreinte du candidat. Préserver les modifications locales.
-2. Archiver durablement le binaire V2, ses ressources et les paramètres de
-   démarrage. Fermer proprement Chronox depuis sa notification ; vérifier la fin
-   du processus et son checkpoint final. Aucun arrêt forcé.
-3. Effectuer une sauvegarde cohérente de la base finale avec `sqlite3_backup`,
-   hors `build/`. Vérifier `quick_check`, `foreign_key_check`, le schéma et les
-   empreintes des tables historiques. Ne pas copier seulement le fichier d'une
-   base active en supposant qu'il soit cohérent.
-4. Rejouer la migration sur une copie isolée de cette sauvegarde avec les
-   bibliothèques du candidat. Comparer toutes les valeurs V1, les métadonnées V2,
-   les bornes/durées des spans et les quatre cumuls. Les nouvelles tables doivent
-   être vides avant le premier run d'activité. En cas d'échec, arrêter.
-5. Installer par `scripts/install-local.ps1`, vérifier l'empreinte installée,
-   puis lancer uniquement l'exécutable installé. L'ouverture Activity applique
-   la transaction V3 ; en cas d'échec, SQLite annule la migration.
-6. Contrôler schéma 3, intégrité, conservation historique, instance unique,
-   préférences, compteurs distincts, seuil, checkpoints et états. Créer une
-   sauvegarde V3 cohérente, puis tester un redémarrage propre et la récupération.
-7. Ne restaurer aucune V2 par-dessus une V3. Le binaire V2 installé refuse le
-   schéma 3. Après la première contribution V3, archiver toutes les données V3
-   avant toute action de retour arrière ; privilégier une correction en avant.
-   Une fusion/export spécifique doit être validé avant d'envisager un retour.
-
-Pendant cette livraison, aucun de ces gestes d'installation réelle n'est
-autorisé ni exécuté. Le candidat ne doit pas être lancé directement contre le
-profil utilisateur pour une simple prévisualisation.
+La procédure préparée lors de P1.3.4 est archivée avec son
+[rapport de livraison](archive/P1.3.4_ACTIVITY_RESULTS.md#procédure-préparatoire-v2--v3--archive-du-11-novembre-2026).
+Elle ne constitue pas une instruction de déploiement actuel.
 
 ## Validation reproductible isolée
 
@@ -180,4 +156,4 @@ migration refuse toute autre destination. La source est ouverte en lecture
 seule et sauvegardée par l'API SQLite. Les probes de ressources créent leur
 propre répertoire temporaire et n'ouvrent jamais le profil réel.
 
-Résultats et limites : [P1.3.4_ACTIVITY_RESULTS.md](P1.3.4_ACTIVITY_RESULTS.md).
+Résultats et limites : [P1.3.4_ACTIVITY_RESULTS.md](archive/P1.3.4_ACTIVITY_RESULTS.md).
