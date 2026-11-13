@@ -1,310 +1,146 @@
-# Chronox V0.4 — spécification de l’interface
+# Chronox — référence de l’interface actuelle
 
-## Statut et périmètre
+Référence au code `e458471`, examinée le 13 novembre 2026. Les règles de mesure
+appartiennent à [SPEC](SPEC.md), [TEMPORAL_ENGINE](TEMPORAL_ENGINE.md) et
+[ACTIVITY_ENGINE](ACTIVITY_ENGINE.md). Cette référence distingue l’interface
+implémentée, le prototype [Titanium E2.2](E2_2_TITANIUM_PROTOTYPE.md) en revue
+et les propositions futures de la [roadmap](ROADMAP.md).
 
-Cette spécification formalise la cible visuelle et fonctionnelle proposée pour
-l’interface V0.4. La référence artistique ci-dessous a été sélectionnée. Le
-prototype P1 natif est maintenant implémenté ; les ressources et le rendu
-restent expérimentaux et doivent être validés en conditions réelles.
+## Architecture et fenêtres
 
-Les éléments du prototype P1 sont décrits comme **implémentés** ; les
-fonctionnalités V0.4 restantes sont **proposées** ou **à valider**. La
-spécification ne constitue pas un engagement de livraison de la version finale.
+Win32, WIC, Direct2D et DirectWrite constituent l’architecture actuelle.
+Le widget compose des PNG statiques avec du texte natif ; le dashboard utilise
+des panneaux et graphiques Direct2D/DirectWrite et des contrôles Win32.
+Aucun rendu 3D permanent ni framework web n’est utilisé. Thème, typographie,
+rectangles et sélection de texte disposent de modules partagés dans `src/windows`.
 
-La spécification technique du suivi et des données reste celle de la
-[spécification V0](SPEC.md). Cette interface ne change ni le moteur de suivi,
-ni les règles de comptabilisation, ni le schéma SQLite.
+Widget, dashboard et suivi partagent le même processus. Le dashboard est créé
+à la demande puis réutilisé. Fermer sa fenêtre la masque ; Quitter Chronox
+arrête le suivi et clôt les contributions. Le rafraîchissement des données et
+sa limite avec vues masquées sont décrits une seule fois dans
+[SPEC — cadence](SPEC.md#cadence-et-limite-dintégration).
 
-## Référence artistique
+## Widget et zone de notification
 
-![Référence visuelle du widget Chronox](../assets/references/chronox-widget-reference.png)
+- Canevas widget de 250 × 250 DIP, silhouette visible proche de 220 px à 100 % ;
+  languette rétractée de 34 × 76 DIP. Position initiale en bas à droite de la
+  zone de travail du moniteur principal ; déplacement par glisser-déposer.
+- Trois vues : aujourd’hui, semaine et mois. Cumuls de session, durée continue
+  et état du suivi ; aucune durée clavier/souris dans `WidgetSnapshot`.
+- Flèches et indicateurs de page, page sélectionnée mémorisée dans HKCU.
+  Clic sur le compteur différé selon le délai système de double-clic ;
+  clic/double-clic du compteur donnent accès au dashboard. La languette replie
+  ou déploie le widget.
+- Clic gauche ou activation clavier de l’icône de notification : ouverture ou
+  réactivation immédiate du dashboard, sans basculer la visibilité du widget.
+  Les notifications multiples d’un double-clic sont absorbées.
+- Menu contextuel : dashboard, afficher/masquer le widget, premier plan,
+  démarrage Windows et Quitter Chronox. Le premier plan est temporaire ;
+  ni position ni repli ne sont persistés. L’icône est réenregistrée après
+  redémarrage de l’Explorateur.
 
-Copie de travail : [`assets/references/chronox-widget-reference.png`](../assets/references/chronox-widget-reference.png).
-Le fichier téléchargé original est conservé hors du dépôt. SHA-256 de la copie :
-`6435987CE01D83F2F03353C7B2881CA927C5B014747D29EF901E29DC3FA935AF`.
+Le mode agrandi à 350 px, les anneaux horaires et les objectifs dessinés dans
+les concepts ne sont pas implémentés. Le widget n’expose pas encore tous les
+états d’activité V3 ; son état de suivi ne prouve pas une interaction humaine.
 
-Cette image est une **référence artistique**, pas une ressource de production
-définitive. Son filigrane, ses textes, chiffres, proportions et détails ne
-doivent pas être incorporés tels quels dans l’application. Les ressources
-finales, leur licence, leur transparence et leur optimisation devront être
-validées séparément.
+## Dashboard de production
 
-## Premières ressources du widget — provisoires
+Fenêtre native redimensionnable, client initial de 1050 × 700 DIP, minimum
+demandé de 640 × 420 DIP ajusté à l’écran. Navigation : Vue générale, Historique,
+Paramètres. Le rail latéral s’adapte progressivement à la largeur ; en compact,
+il emploie les libellés abrégés Vue/Histo./Param. Le contenu peut défiler.
+Le cadre DWM est thémé lorsque le système le permet, avec repli natif.
 
-Les originaux ont été conservés dans Downloads. Les copies ci-dessous ont été
-importées sans conversion ni retouche ; leurs empreintes SHA-256 correspondent
-aux fichiers sources.
-
-| Couche | Ressource | Source conservée | Dimensions / format | Poids | SHA-256 |
-|---|---|---|---|---:|---|
-| Coque métallique | [`assets/ui/chronox-shell.png`](../assets/ui/chronox-shell.png) | `Image ChatGPT 31 oct. 2026, 13_11_34-1.png` | 1254 × 1254, PNG RGBA 8 bits | 1 119 398 octets (1,07 MiB) | `D644CF982EE0DC820F840C4FAD03CE2AC5899A69C3C0B964E38235044771C58D` |
-| Fond du cadran | [`assets/ui/chronox-dial-background.png`](../assets/ui/chronox-dial-background.png) | `Image ChatGPT 31 oct. 2026, 13_11_35-2.png` | 1254 × 1254, PNG RGBA 8 bits | 1 775 427 octets (1,69 MiB) | `7A73E864785C59ADBE419830DA783407935A760CF819AB95FD3307A552A66A5C` |
-
-Les deux images possèdent un véritable canal alpha. Sur la coque, environ
-68,39 % des pixels ont un alpha nul et 31,56 % un alpha partiel ; les zones
-transparentes extérieures et l’ouverture centrale ne sont pas un fond noir
-opaque. Un halo bleu et gris à faible opacité entoure la coque ; il est visible
-sur fond clair et doit être vérifié sur plusieurs fonds lors du prototype.
-Quelques pixels entièrement transparents contiennent des valeurs RGB
-résiduelles ; le décodage et le rééchantillonnage doivent respecter l’alpha
-pour éviter une frange.
-
-Le fond de cadran a également une transparence réelle : environ 41,03 % de
-pixels transparents, 58,89 % à alpha partiel et 0,08 % opaques. Son disque
-intérieur est une illustration sombre de Chronos, non un aplat noir opaque.
-L’aperçu sur fond clair ne révèle pas de fond noir ajouté ni de bord rectangulaire
-opaque. La séparation des deux ressources est cohérente avec l’identité visuelle
-attendue.
-
-Ces fichiers sont **provisoires, pas prêts pour la production**. Leur poids
-cumulé est d’environ 2,76 MiB avant toute optimisation. La provenance et les
-droits d’utilisation des images, le rendu des halos sur fonds variés, les
-artefacts éventuels après redimensionnement et la qualité finale aux tailles
-réelles restent à valider. Ne pas supprimer le halo ni convertir du noir en
-transparence automatiquement ; toute retouche nécessiterait une validation
-visuelle explicite.
-
-### Composition proposée
-
-- Utiliser un même repère carré de 1254 × 1254 pour les deux couches, centrées
-  sur le widget. Dessiner le fond du cadran dans l’ouverture, puis la coque
-  transparente à sa taille complète pour masquer proprement les bords et
-  former le cadre.
-- Bien que les canevas aient les mêmes dimensions, le disque visible du fond
-  (environ 1090 px de diamètre à alpha élevé) est plus large que l’ouverture
-  mesurée de la coque (environ 827 px sur la ligne centrale). Une superposition
-  temporaire suggère de dessiner le fond à environ **80 %** de l’échelle de la
-  coque, centré, puis de laisser la coque recouvrir le bord. C’est une valeur
-  initiale de prototype, pas une constante validée ; ajuster taille et position
-  à l’œil sur l’ensemble de la circonférence pour éviter un liseré clair ou un
-  recouvrement visible du métal.
-- À cette échelle, le rectangle du fond serait d’environ 176 px pour une coque
-  de 220 px et 280 px pour une coque de 350 px, avant ajustement DPI. Conserver
-  le ratio d’aspect ; ne pas étirer indépendamment largeur et hauteur.
-- Rendre par-dessus une troisième couche entièrement dynamique : compteurs,
-  textes, graduations, anneaux, progression, état de session et commandes de
-  navigation. Ces éléments et leurs zones d’interaction restent natifs ; ils
-  ne doivent pas être aplatis dans les PNG.
-- Clipper les éléments du cadran à son ouverture. Les boutons natifs peuvent
-  être dessinés au-dessus des couches statiques, avec des zones de hit-test
-  Win32 distinctes de leur apparence.
-- Décoder les PNG avec une voie Windows respectant leur alpha (par exemple
-  WIC), composer avec alpha prémultiplié correctement et rééchantillonner avec
-  un filtre de bonne qualité. Mettre en cache les bitmaps à l’échelle utile ;
-  les reconstruire seulement au changement de taille/DPI, pas à chaque rendu.
-
-## Prototype P1 — état d’implémentation
-
-Implémenté dans le prototype Windows :
-
-- fenêtre widget native transparente, positionnée en bas à droite de la zone de
-  travail principale, avec une coque dont le diamètre visible est proche de
-  220 px à 100 % DPI ;
-- coque et fond Chronos chargés depuis `assets\ui`, avec le fond centré à 80 %
-  et la coque dessinée par-dessus ;
-- rendu per-pixel alpha avec WIC, Direct2D et DirectWrite ; les bitmaps sont
-  réduits à l’échelle d’affichage et gardés en cache jusqu’au changement DPI ou
-  au basculement entre les états déployé et rétracté ;
-- trois vues dans le cadran (jour, semaine lundi-dimanche, mois/année), avec
-  flèches de navigation et indicateurs discrets ; la sélection est mémorisée
-  dans les préférences HKCU ;
-- cumul réel SQLite correspondant à la vue, état actif/en pause et durée de la
-  session continue, remise à zéro au verrouillage, à la veille ou à
-  l’interruption du suivi ;
-- languette de rétraction/déploiement et déplacement de la fenêtre par
-  glisser-déposer ;
-- icône officielle Chronox intégrée à l’exécutable et utilisée dans la zone de
-  notification, avec commandes afficher/masquer, épingler au premier plan et
-  quitter. L’ICO fournit les tailles de 16 × 16 à 256 × 256 pixels.
-- option « Lancer Chronox avec Windows » dans le menu de la zone de notification,
-  désactivée par défaut ; le démarrage enregistré ouvre l’application dans la
-  zone de notification sans afficher le widget.
-- fenêtre dashboard native indépendante, redimensionnable, avec barre de titre
-  Windows, icône officielle Chronox, fond graphite et navigation vers Vue
-  générale, Historique et Paramètres ; la Vue générale est sélectionnée par
-  défaut ;
-- historique graphique P1.3.3 avec navigation jour/semaine/mois/année,
-  calendrier Win32, résumé des totaux et jours actifs, graphiques et détail
-  des sessions calculés depuis `SessionDatabase::queryHistory`. La sélection
-  d’un jour affiche ses segments comptabilisés ; le dashboard ne modifie pas
-  SQLite et distingue les jours actifs des jours calendaires de la moyenne.
-- ouverture du dashboard par clic sur le compteur, double-clic sur l’icône de
-  notification ou commande du menu de notification. Sa fermeture masque la
-  fenêtre sans arrêter Chronox.
-
-Le rafraîchissement à la seconde est limité au widget visible et déployé tant
-que le moteur compte. Le code n’ajoute pas de thread applicatif ni de boucle
-d’attente active ; les transitions continuent d’être reçues par la fenêtre de
-monitoring existante, et la sauvegarde SQLite reste à son rythme d’une minute.
-Les bibliothèques Windows peuvent créer des threads internes, comme le montre
-le comptage du processus dans le [bilan de performance](PERFORMANCE.md).
-
-Non inclus dans P1.3.3 : paramètres du dashboard, arcs horaires, plage
-configurable, persistance des préférences et suivi applicatif. La languette et
-les ressources restent un prototype ; l’accessibilité, les résolutions/DPI
-multiples et l’affichage plein écran restent à valider.
-
-Le moteur expose une API de lecture historique par période et date d’ancrage ;
-les intervalles sont les segments réellement comptabilisés, sans interprétation
-des interruptions. Le temps de session mesuré est distinct du temps de travail
-déclaré, qui reste indisponible faute de données déclaratives.
-
-Les mesures de consommation et les résultats de compilation Windows sont
-consignés dans le [protocole de performance](PERFORMANCE.md) après leur
-exécution ; aucun résultat n’est présumé dans cette spécification.
-
-## Identité graphique cible
-
-- Chronomètre tridimensionnel premium, en titane argenté brossé.
-- Cadran sombre, avec un relief de Chronos en arrière-plan.
-- Bouton mécanique compact en haut à gauche et couronne supérieure discrète.
-- Éclairage bleu électrique, traits lumineux et accents cyan.
-- Contour extérieur transparent autour du boîtier afin de laisser voir le
-  bureau ; la gestion de l’alpha et des effets lumineux reste à valider sur
-  Windows.
-
-La cible reprend le langage visuel de l’image, sans figer la direction
-artistique au-delà de cette référence ni imposer ses détails décoratifs.
-
-## Cadran et informations
-
-### Échelle et horaires
-
-- Cadran circulaire de **12 heures**, avec les douze divisions principales et
-  des subdivisions plus fines.
-- Les valeurs représentent les heures de la journée au format local sur
-  24 heures. Les positions du cadran sont cycliques : par exemple, 17 h se
-  place à la position 5 h. Les libellés de début et de fin gardent leur valeur
-  non ambiguë, par exemple `08 h — Début` et `17 h — Fin`.
-- Plage de suivi configurable ; valeur initiale proposée : **08:00–17:00**,
-  soit neuf heures. Le fuseau local et les changements d’heure doivent être
-  cohérents avec les limites calendaires du moteur existant.
-- Le comportement de plages traversant minuit et celui d’une heure inexistante
-  ou répétée lors d’un changement d’heure restent à spécifier avant
-  implémentation.
-
-### Anneaux et repères
-
-- Le temps écoulé dans la plage configurée est représenté par un arc bleu
-  continu.
-- Le temps restant dans cette plage est représenté par des pointillés cyan.
-- Les heures hors de la plage sont grisées.
-- Le début et la fin sont repérés et libellés explicitement.
-- Ces arcs expriment la progression dans la plage horaire configurée ; ils ne
-  constituent pas une mesure de travail effectif ni une preuve d’activité.
-
-### Contenu central et navigation
-
-- Afficher au centre le temps du jour, avec un libellé précisant qu’il s’agit
-  du temps mesuré par Chronox.
-- Afficher distinctement l’état de session (active ou arrêtée) et la durée de
-  la période courante lorsque le suivi est actif.
-- Permettre de naviguer entre plusieurs vues au moyen de flèches. Le contenu
-  précis et l’ordre des vues restent à confirmer par prototype.
-- La distinction entre la progression horaire des anneaux et le cumul réel
-  mesuré par Chronox doit rester compréhensible dans chaque vue.
-
-Le moteur actuel mesure seulement le temps pendant lequel la session Windows
-est déverrouillée et le PC éveillé simultanément, pendant l’exécution de
-Chronox. Ce temps ne correspond pas nécessairement à du temps de travail
-effectif. Le widget ne doit pas présenter une durée mesurée comme preuve de
-présence humaine continue ou de productivité.
-
-## États et fenêtres
-
-Les tailles ci-dessous sont des dimensions indicatives à l’échelle Windows
-100 % ; elles devront être vérifiées sur plusieurs résolutions et facteurs
-DPI.
-
-| État | Présentation cible |
+| Page | Comportement actuel |
 |---|---|
-| Rétracté | Languette discrète ancrée au bord droit de l’écran ; elle donne accès au widget sans masquer inutilement le bureau. |
-| Compact | Cadran d’environ 220 px, affichage essentiel du temps du jour et de l’état de session. |
-| Agrandi | Cadran d’environ 350 px, davantage d’informations et navigation entre vues. |
-| Dashboard | Fenêtre indépendante avec statistiques détaillées et historique disponible. |
+| Vue générale | Panneau Aujourd’hui avec durée exacte et frise ; histogramme hebdomadaire de session ; trois cartes semaine/mois/année ; sessions de la semaine avec défilement propre. État d’activité dans l’en-tête. |
+| Historique | Jour/semaine/mois/année, précédent/suivant, calendrier et retour à aujourd’hui ; filtre Du/Au inclusif en dates locales ; résumés session/activité, graphiques et pages de 50 contributions. |
+| Paramètres | Activation de la détection clavier/souris et seuil 1/5/10/15/30 minutes via contrôles Win32, avec explications et parcours clavier. Ce n’est pas une page absente ou un simple placeholder. |
 
-Le dashboard V0.4 peut présenter les cumuls et périodes déjà fournis par le
-moteur. Le suivi des applications au premier plan n’est pas implémenté et ne
-fait pas partie de cette interface V0.4 ; aucune répartition applicative ne
-doit être simulée comme une donnée réelle.
+Les cartes de Vue générale affichent les sessions ; leurs détails indiquent les
+jours avec session et la moyenne mensuelle. Le libellé actuel « jours travaillés »
+signifie jours locaux avec session positive, comme expliqué par F1 ; il ne
+certifie pas le travail déclaré. L’activité détaillée reste consultable dans
+Historique. Les quatre cartes répétant systématiquement session et activité
+décrivent d’anciennes itérations, conservées dans les archives.
 
-Les gestes exacts de déploiement, repli, redimensionnement, fermeture et retour
-du dashboard au widget restent à confirmer durant le prototypage.
+Les frises utilisent les segments civils réellement enregistrés ; les barres
+hebdomadaires représentent la session, avec sept durées consultables. Aucune
+série d’activité n’est synthétisée à partir d’un total. Les formats usuels de
+Vue générale sont cumulatifs `h:mm:ss` ; les secondes et heures au-delà de 24 h
+sont conservées. Les valeurs sont mesurées avec DirectWrite pour adapter leur
+présentation. Une petite fenêtre utilise le défilement plutôt qu’une réduction
+arbitraire des grands chiffres.
 
-## Intégration Windows
+Le filtre historique va du minuit local de début au minuit suivant la date de
+fin. Les contributions sont découpées à ces bornes. La navigation standard sort
+du filtre ; Réinitialiser revient à la période courante. Les pages de sessions
+sont recalculées sur les données courantes : une nouvelle contribution peut
+modifier leur contenu pendant la consultation.
 
-- Position initiale en bas à droite, au-dessus de la barre des tâches.
-- Animation de déploiement depuis le bord droit ; elle doit rester courte,
-  discrète et pouvoir être désactivée si nécessaire.
-- Icône et commandes d’accès dans la zone de notification Windows.
-- Option utilisateur de démarrage automatique via HKCU, désactivée par défaut ;
-  au lancement automatique, garder le widget masqué et l’icône accessible dans
-  la zone de notification.
-- Option utilisateur pour afficher le widget au premier plan ; ce comportement
-  ne doit pas être imposé par défaut sans validation.
-- Gérer les déplacements entre écrans, les écrans aux résolutions ou facteurs
-  DPI différents, les changements de configuration et la restauration d’une
-  position devenue invalide.
-- Définir un comportement non intrusif en plein écran, avec barre des tâches
-  masquée ou affichée automatiquement.
-- Mémoriser les états et préférences pertinents. Le format, l’emplacement, les
-  règles de migration et le périmètre exact des préférences restent à décider.
+## Commandes de lecture et clavier
 
-## Architecture envisagée — à valider
+| Commande | Action |
+|---|---|
+| Tab/Maj+Tab, flèches, Entrée/Espace | Navigation et contrôles ; dans Paramètres, sortie possible vers la navigation, y compris délai désactivé. |
+| F1 | Définitions des indicateurs et limites. |
+| F2 en Vue générale | Sept durées hebdomadaires exactes. |
+| F4 | Ouvrir Historique. |
+| F6 en Vue générale | Focus du défilement de la liste de sessions. |
+| Maj+F6 | Focus de la scrollbar de page lorsqu’elle est visible. |
+| Molette, PageUp/PageDown, Home/End | Défilement selon la zone/focus ; Home dans Historique conserve son rôle de retour à la date courante. |
+| Ctrl+PageUp/PageDown dans Historique | Changer la page de sessions. |
+| Clic/glissement sur texte de lecture | Sélection DirectWrite, maintenue pendant le défilement. |
+| Ctrl+A, Ctrl+C/Ctrl+Inser, Échap | Sélectionner les textes dessinés, copier en Unicode sur demande, effacer la sélection. Les contrôles Win32 gardent leur propre sélection. |
+| F3 / menu contextuel | Copier les contributions chargées, une ligne ou sa durée selon la commande ; 50 maximum par page Historique. |
 
-Une approche native hybride est à prototyper :
+La sélection est invalidée au changement de page, au redimensionnement ou si
+son texte change. Les commandes navigables gardent leur action au clic.
+Sélection de texte et support clavier ne valent pas certification lecteur d’écran.
 
-- PNG ou WebP avec alpha pour les éléments 3D statiques ;
-- Direct2D pour les anneaux, graduations, arcs et indicateurs ;
-- DirectWrite pour les textes et compteurs ;
-- Win32 pour les fenêtres, interactions, événements et zone de notification ;
-- conservation du moteur C++20, des calculs calendaires et de la base SQLite
-  existants.
+## Ressources et direction artistique
 
-Ce choix n’est pas une décision technique définitive. Un prototype devra
-valider la composition des éléments, le rendu transparent, l’accessibilité, le
-comportement DPI, la maintenance et les dépendances nécessaires sur une
-installation Windows standard. Les vues devront consommer les données du
-moteur sans déplacer la logique métier dans le code de rendu. Une actualisation
-visuelle ne devra pas déclencher une écriture SQLite.
+| Ressource | Usage et statut |
+|---|---|
+| [chronox-widget-reference.png](../assets/references/chronox-widget-reference.png) et autres concepts de `assets/references/` | Références artistiques ; horaires, objectifs, pourcentages et anneaux dessinés ne sont pas des fonctions promises. |
+| [chronox-shell.png](../assets/ui/chronox-shell.png) | Coque PNG RGBA 1254 × 1254, décodée et mise en cache à l’échelle utile. SHA-256 `D644CF982EE0DC820F840C4FAD03CE2AC5899A69C3C0B964E38235044771C58D`. |
+| [chronox-dial-background.png](../assets/ui/chronox-dial-background.png) | Fond Chronos PNG RGBA 1254 × 1254, centré à 80 % sous la coque. SHA-256 `7A73E864785C59ADBE419830DA783407935A760CF819AB95FD3307A552A66A5C`. |
+| `assets/icons/chronox.ico` | Icône native officielle du dépôt ; provenance et droits à clarifier comme pour les autres ressources. |
 
-## Performance et stabilité
+Ces ressources artistiques restent à qualifier pour une distribution commerciale :
+provenance/droits, alpha et halos sur plusieurs fonds, taille, DPI et lisibilité.
+Aucune retouche artistique n’est réalisée par cette consolidation. Deux copies
+de référence ont seulement reçu des masques de confidentialité : l’ancienne
+[screenshot.png](../assets/references/screenshot.png) et la
+[référence dashboard française](../assets/references/chronox-dashboard-reference-fr.png).
+Elles ne sont pas des captures de validation de l’interface actuelle.
 
-Objectifs à mesurer, sans résultat présumé :
+Titanium est compilé uniquement dans `chronox_dashboard_titanium_review`, sur
+Vue générale ; le binaire normal et les autres pages n’adoptent pas ce prototype.
+La [comparaison E2.2](e22/comparison.html) utilise des fixtures identiques.
+L’approbation artistique finale reste ouverte ; ne pas généraliser son thème.
 
-- ne redessiner que lors d’un événement ou d’un changement de valeur affichée ;
-- limiter les mises à jour périodiques au strict nécessaire lorsque le widget
-  est visible ; suspendre les animations et le rendu inutile lorsqu’il est
-  masqué ;
-- ne réaliser aucun rendu 3D permanent ; privilégier des ressources statiques
-  et un rendu 2D événementiel ;
-- maintenir une faible consommation CPU au repos et éviter les écritures disque
-  liées aux seules actualisations graphiques.
+## Revue reproductible et limites
 
-Le protocole de validation devra mesurer séparément, sur une version Release :
+Depuis la racine du dépôt, sur un banc isolé sans moteur, base ou préférences
+réels, après compilation de sa cible :
 
-- CPU au repos, widget compact visible, widget masqué et dashboard ouvert ;
-- mémoire privée/RAM et son évolution ;
-- nombre de handles Win32 et de threads ;
-- fréquence et volume des accès disque, ainsi que l’évolution de la base ;
-- stabilité pendant plusieurs heures, avec navigation, verrouillage/réveil et
-  changements d’écran/DPI lorsque le matériel le permet.
+```powershell
+cmake --build build --config Release --target chronox_dashboard_review chronox_dashboard_titanium_review
+.\scripts\review-dashboard.ps1 -Page Overview -Width 1050 -Height 700 -State reference
+.\scripts\review-dashboard.ps1 -Page History -Width 720 -Height 520 -State uncertain
+.\scripts\review-titanium.ps1 -Width 720 -Height 520
+```
 
-Aucun de ces résultats n’est revendiqué par cette spécification. Les essais
-nécessitant une session interactive devront être exécutés sur un vrai PC
-Windows et consignés séparément des tests automatisés.
+Fermer uniquement la fixture avant de reconstruire. Répéter les trois pages à
+1050 × 700 et 720 × 520, aux seuils de disposition et avec valeurs longues ;
+exercer `missing`, `zero`, `uncertain`, `disabled`, sélection/copie, filtrage,
+navigation et défilement. Les dimensions sont clientes en DIP, hors cadre.
+Les captures de preuves publiques doivent utiliser des fixtures, jamais le
+profil personnel. Les [rapports historiques](archive/) conservent les résultats
+obtenus aux étapes concernées, sans constituer une nouvelle certification.
 
-## Points restant à valider
-
-- Lisibilité et usage du cadran 12 h lorsque les valeurs sont des heures locales
-  24 h, en particulier autour de minuit et lors des changements d’heure.
-- Sens exact du temps central et des arcs, et compréhension de leur différence
-  avec le temps de session réellement mesuré.
-- Plages de suivi traversant minuit et traitement des heures DST ambiguës ou
-  inexistantes.
-- Contenu, ordre et interactions des vues accessibles par les flèches.
-- Dimensions finales, accessibilité clavier, contraste, réduction des
-  animations et comportement au premier plan.
-- Persistance des préférences et stratégie pour plusieurs écrans.
-- Faisabilité et coût de l’approche hybride, dépendances et mesures de
-  performance sur une version Release.
+À qualifier séparément : DPI physiques 150/200 %, multi-écrans, contraste élevé,
+lecteur d’écran complet, gestes réels non exercés et endurance. Une capture à
+96 DPI, un contraste calculé ou un test de 100 cycles ne remplace pas ces essais.
+Les protocoles de ressources sont dans [PERFORMANCE](PERFORMANCE.md).

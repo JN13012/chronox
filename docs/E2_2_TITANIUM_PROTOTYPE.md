@@ -93,7 +93,9 @@ Commit de code local : 7f380ef — feat(ui): add isolated Titanium overview prot
 ## Copies publiées et provenance
 
 Les chemins de profil dans les logs de compilation/CTest sont anonymisés ;
-les manifestes décrivent les copies publiées. Les captures E2.1/E2.2, issues
+les manifestes décrivent les copies publiées versionnées, avec textes en LF.
+Un checkout Windows peut convertir ces textes en CRLF : normaliser les fins
+de ligne ou vérifier le blob par `git show` avant de comparer les empreintes. Les captures E2.1/E2.2, issues
 des fixtures, sont inchangées. La référence artistique française et l’ancienne
 capture du widget dans `assets/references/` ont reçu des masques opaques sur
 les données personnelles ou d’origine incertaine ; les autres pixels sont

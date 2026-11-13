@@ -60,6 +60,9 @@ langues et versions Windows prises en charge avant qualification finale.
 - Revue humaine des écrans et décisions de design consignées ; clavier,
   lecteur d'écran, contraste élevé, petits formats, multi-écrans et DPI
   physiques qualifiés sur la matrice Windows retenue.
+- Cadence d’observation et checkpoints qualifiés, y compris quand les vues
+  sont masquées ; la [limite d’intégration actuelle](SPEC.md#cadence-et-limite-dintégration)
+  doit être résolue ou explicitement traitée avant distribution.
 - Non-régression des durées et données V3 démontrée ; verrouillage, veille,
   reprise, redémarrage, récupération et stabilité prolongée qualifiés, avec
   anomalies bloquantes résolues et limites restantes explicites.

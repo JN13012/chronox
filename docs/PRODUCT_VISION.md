@@ -35,16 +35,16 @@ les rapports datés ne certifient pas l'état actuel du poste installé.
 | Périmètre | État constaté et limites | Référence faisant autorité pour les détails |
 |---|---|---|
 | Temps de session et calendrier | Implémentés : durées monotones, périodes locales, incertitude explicite, historique. Correctif de cohérence des cumuls validé sur copies. Verrouillage/veille matériels ne sont pas certifiés par les simulations. | [SPEC](SPEC.md), [moteur temporel](TEMPORAL_ENGINE.md), [résultats du correctif](archive/TEMPORAL_DURATION_FIX_RESULTS.md) |
-| Activité clavier/souris V3 | Implémentée : seuil configurable, désactivation, couverture et incertitudes distinctes. Validation isolée P1.3.4 : 26/26 suites PASS ; matériel et longue durée restent à qualifier. Aucune reconstruction de l'activité passée. | [Moteur d'activité](ACTIVITY_ENGINE.md), [résultats P1.3.4](archive/P1.3.4_ACTIVITY_RESULTS.md) |
+| Activité clavier/souris V3 | Implémentée : seuil configurable, désactivation, couverture et incertitudes distinctes. Validation isolée P1.3.4 : 26/26 suites PASS ; matériel et longue durée restent à qualifier. Aucune reconstruction de l'activité passée. La cadence avec vues masquées présente une limite d’intégration documentée dans SPEC. | [Moteur d'activité](ACTIVITY_ENGINE.md), [résultats P1.3.4](archive/P1.3.4_ACTIVITY_RESULTS.md) |
 | Persistance locale | SQLite V3 additive, checkpoints, récupération durable, sauvegarde cohérente et lecture historique ; migrations et invariants testés sur copies. Aucun modèle clients/projets/tâches ou déclarations de travail. | [Moteur d'activité — SQLite V3](ACTIVITY_ENGINE.md#sqlite-v3) |
-| Application native | Widget, zone de notification, dashboard, navigation, historique graphique et paramètres d'activité implémentés. Installation locale et démarrage Windows optionnel documentés ; aucun installateur public distribué. | [README](../README.md), [dashboard adaptatif](archive/UI_RESPONSIVE_DASHBOARD.md) |
+| Application native | Widget, zone de notification, dashboard, navigation, historique graphique et paramètres d'activité implémentés. Installation locale et démarrage Windows optionnel documentés ; aucun installateur public distribué. | [README](../README.md), [interface actuelle](UI_SPEC.md) |
 | UX/UI en cours de finalisation | E2.1 implémenté et revu sur fixtures ; Titanium E2.2 est un prototype isolé de Vue générale, non généralisé. E2.2 consigne 30/30 suites PASS et des contrôles visuels ciblés ; approbation artistique finale, DPI physiques 150/200 %, lecteur d'écran complet et longue durée restent ouverts. | [Revue E2.1](archive/E2_1_NATIVE_FINISH_REVIEW.md), [prototype E2.2](E2_2_TITANIUM_PROTOTYPE.md) |
 | Fonctions futures | Objectifs, statistiques avancées, personnalisation étendue, internationalisation complète, Pro, Teams et intégrations : envisagés, sans disponibilité annoncée. | [Roadmap](ROADMAP.md) |
 
-Les anciennes mentions « console uniquement » de la vision et de la roadmap
-sont remplacées par cet état. Les spécifications et rapports historiques
-conservent leur portée de version ; ce document ne recopie pas leurs règles
-techniques ni leurs protocoles de test.
+Les spécifications actives décrivent le comportement actuel, dont la
+[limite d’intégration de cadence](SPEC.md#cadence-et-limite-dintégration). Les
+[rapports historiques](archive/) conservent leur portée de version ; ce document
+ne recopie pas leurs règles techniques ni leurs protocoles de test.
 
 ### Architecture et dépendances actuelles
 
@@ -107,7 +107,7 @@ Il ne décrit aucune automatisation déjà livrée et n'impose pas de service d'
 La mesure actuelle ne stocke ni touches, ni positions de souris, ni titres de
 fenêtres, ni contenus. Les bornes d'activité et les sauvegardes peuvent cependant
 révéler des périodes d'interaction : elles restent des données personnelles
-sensibles à protéger, même locales. Voir les limites dans
+à protéger, même locales. Voir les limites dans
 [ACTIVITY_ENGINE.md](ACTIVITY_ENGINE.md#confidentialité).
 
 Teams est un outil de coordination du travail, **pas un système de surveillance

@@ -1,63 +1,95 @@
-# Temporal engine V2
+# Moteur temporel de session — référence actuelle
 
-P1.3.4 adds independent input activity and additive SQLite V3 storage; the V2
-session engine remains unchanged. See [ACTIVITY_ENGINE.md](ACTIVITY_ENGINE.md).
+Référence au code `e458471`, examinée le 13 novembre 2026. Le moteur introduit
+en V2 reste le moteur de session de Chronox V3 ; l’[activité](ACTIVITY_ENGINE.md)
+se superpose sans changer ses durées. Les résultats datés sont dans
+[archive/TEMPORAL_ENGINE_RESULTS.md](archive/TEMPORAL_ENGINE_RESULTS.md),
+le [correctif des cumuls](archive/TEMPORAL_DURATION_FIX_RESULTS.md) et le
+[diagnostic initial](archive/TEMPORAL_SYNC_DIAGNOSTIC.md). Ils ne décrivent pas
+automatiquement l’état actuel d’une installation ou d’une qualification.
 
-UTC is a civil observation, never a duration. The native source supplies UTC,
-QPC and unbiased awake counters in microseconds. TemporalEngine consumes only
-injected samples, measures awake/unlocked time, and splits spans into epochs on
-UTC discontinuities. Each measured microsecond belongs to one span of one run.
-Civil overlaps across epochs/runs are permitted; monotonic overlaps are rejected.
+## Horloges et contributions
 
-Corrections take effect when observed. The previous span ends at its monotonic
-prediction; the next begins at the newly observed civil UTC. The 50 ms detection
-threshold never delays civil now. Missing power evidence excludes the ambiguous
-interval and latches uncertainty until explicit state reconciliation; it is not
-recovered as estimated activity. No historical civil timestamp is repaired.
+L’UTC civile est une observation, jamais une durée. La source Windows fournit
+des échantillons UTC, QPC et compteur d’éveil non biaisé en microsecondes.
+`TemporalEngine` consomme les échantillons injectés et compte l’état éveillé et
+déverrouillé. `snapshot()` retourne l’état déjà observé ; il ne lit aucune horloge
+et ne fait pas avancer seul les durées. La cadence effective de l’intégration
+Windows est décrite dans [SPEC](SPEC.md#cadence-et-limite-dintégration).
 
-V2 storage is additive. V1 rows remain unchanged, including interrupted rows;
-their durable upper bound is COALESCE(ended_at_us, checkpoint_at_us). V2 stores
-measured duration independently. Recovery seals only V2 active spans at their
-durable checkpoint. Current civil UTC never inherits the historical maximum.
-Calendar reports count recorded completed contributions even when their civil
-dates appear future after a clock rollback. No extrapolation of inactive data.
+Chaque microseconde mesurée appartient à une contribution d’un run. La géométrie
+civile d’un span ordinaire avance au rythme de sa durée mesurée. Une correction
+UTC prend effet à son observation : le span précédent finit à sa projection
+monotone, le suivant commence à l’UTC nouvellement observée. Un résidu UTC
+accumulé supérieur à 50 ms ouvre une nouvelle époque ; le seuil ne retarde pas
+l’UTC courante. Les anciennes dates ne sont pas réparées rétrospectivement.
 
-Only temporary fixtures/copies may be migrated or recovered during validation.
-Installation and real database migration require separate explicit permission.
+Les coordonnées civiles de runs/époques distincts peuvent se recouvrir ; les
+chevauchements monotones interdits dans un même run sont rejetés. Les rapports
+utilisent la durée enregistrée et son intersection avec les bornes locales,
+jamais la largeur dessinée d’une frise. Des contributions closes datées dans
+un futur apparent après correction d’horloge restent consultables ; leur date
+ne devient pas l’ancre de l’horloge courante.
 
-## Opt-in observability
+## Éveil, transitions et incertitude
 
-`CHRONOX_TIME_DIAGNOSTICS=1` enables the future process's local
-`time-diagnostics/time-status.json` and `time-events[.1].jsonl` beside its data.
-Default: no diagnostic I/O. Two event files capped at 256 KiB each, 128 in-memory
-frames, at most 16 logged events/second and one status publication/second when
-samples arrive. No extra periodic timer or worker thread. Direct internal and
-Windows UTC values, QPC/awake counters, epoch, correction/uncertainty counts,
-counting state and dropped events are exposed. I/O failure disables the sink
-without interrupting measurement. No SQL or application commands are accepted.
-Uncertainty counts are also durable run metadata, even with logging disabled;
-widget/dashboard indicate `Mesure incertaine`. Only an explicit power resume
-or user unlock can reconcile an uncertain awake state; a timer/WTS query alone
-cannot establish the missing power evidence. Hardware remains NOT TESTED.
+Les événements explicites de suspension interrompent le suivi. Les transitions
+redondantes ne créent pas de double départ. La durée continue et les périodes
+calendaires restent indépendantes : franchir minuit ne ferme pas à lui seul
+une session continue.
 
-## Read precision and accounting boundaries
+Les échantillons portent l’incertitude de leur encadrement QPC. Une divergence
+entre delta QPC et delta éveillé supérieure à `max(2 ms, somme des incertitudes)`
+ou une lecture prenant plus de 100 ms marque une ambiguïté. La portion ambiguë
+est exclue et l’incertitude reste verrouillée jusqu’à une réconciliation
+explicite par reprise ou déverrouillage ; un timer ou une lecture WTS seuls ne
+reconstituent pas la preuve d’éveil manquante.
 
-Samples include the QPC bracket width as measurement uncertainty. A difference
-between elapsed QPC and awake time exceeding max(2 ms, the sum of both bracket
-uncertainties) latches doubt. A read taking more than 100 ms is also
-uncertain. These bounds are detection tolerances, not a claim of exact hardware
-sleep reconstruction. Explicit suspend events exclude sleep without that
-threshold. Ordinary civil geometry uses unit-rate measured spans; an accumulated
-UTC residual above 50 ms starts a new epoch at the observation boundary. Civil
-`now` always remains the directly sampled UTC. Past dates are not retroactively
-corrected. Per-day totals may legitimately change day when the civil clock moves
-back across midnight; the total measured duration never becomes negative.
+Ces tolérances servent à détecter un doute ; elles ne garantissent pas une
+reconstruction physique exacte de toute veille. L’inconnu n’est pas remplacé
+par une estimation. Une correction civile peut changer la journée affichée
+sans rendre négative la durée totale mesurée. L’état WTS initial inaccessible
+est une erreur, pas une hypothèse de session déverrouillée.
 
-Measured mode freezes the V1 durable interpretation, including interrupted rows.
-ReadOnly opens SQLite with READONLY + query_only and never migrates/recovers.
-Legacy mode remains for V1 fixtures/compatibility; writes through that API are
-rejected on V2. New application code explicitly selects Measured. Checkpoints
-upsert the active span rather than append one row per frame/minute. Epoch IDs
-are stored in spans; run IDs distinguish counters across restarts. Failed writes
-retain pending spans and can be retried idempotently. Status files carry their
-capture counters: consumers must show their age, not treat old frames as live.
+## Persistance et modes
+
+La session est conservée dans `temporal_runs` et `measured_spans`, en complément
+de l’historique V1 `session_intervals`. Pour une ligne V1 interrompue, la borne
+durable reste `COALESCE(ended_at_us, checkpoint_at_us)` ; aucune ancienne durée
+monotone n’est inventée. V3 ajoute les tables décrites dans
+[ACTIVITY_ENGINE — SQLite V3](ACTIVITY_ENGINE.md#sqlite-v3).
+
+Le programme choisit `StorageMode::Activity`. `Measured` conserve le chemin de
+session V2, `Legacy` la compatibilité V1 ; les écritures Legacy sur un schéma
+mesuré sont refusées. `ReadOnly` utilise READONLY/query_only pour V1/V2/V3,
+sans migration ni récupération et avec refus d’une version inconnue.
+
+Le checkpoint met à jour le span actif au lieu d’ajouter une ligne par tick.
+Une écriture échouée conserve les contributions en attente pour un essai
+idempotent. Après interruption, la récupération ferme les spans au dernier
+checkpoint durable, sans prolonger jusqu’au lancement suivant. Les données en
+RAM non sauvegardées peuvent être perdues ; la cadence d’intégration actuelle
+ne permet pas de promettre une perte toujours bornée à une minute.
+Les procédures préparatoires d’anciennes migrations sont historiques ; elles
+n’autorisent aucune opération sur une base réelle.
+
+## Diagnostic local facultatif
+
+`CHRONOX_TIME_DIAGNOSTICS=1`, défini avant un lancement autorisé, active à côté
+des données le dossier `time-diagnostics/` : `time-status.json`,
+`time-events.jsonl` et sa rotation `time-events.1.jsonl`. Par défaut, aucun
+fichier de diagnostic n’est écrit. Aucun timer ou thread supplémentaire n’est
+créé pour ce diagnostic ; il dépend des observations reçues.
+
+Deux journaux plafonnés à 256 Kio chacun, 128 frames en mémoire, au plus
+16 événements/seconde et une publication de statut/seconde bornent le coût.
+Les relevés contiennent UTC interne/Windows, QPC/éveil, qualité de lecture,
+époques, compteurs d’incertitude/correction, état du suivi et pertes de journal.
+Un statut ancien doit être présenté avec son âge, jamais comme un état live.
+Une erreur d’E/S désactive le diagnostic sans interrompre la mesure.
+
+Les compteurs d’incertitude sont aussi persistés sans journal. Ces fichiers et
+les sauvegardes révèlent des horaires d’usage : les conserver privés et
+anonymiser toute preuve publiée. Aucune commande SQL ou applicative n’est
+acceptée par ce canal. La qualification matérielle et les performances complètes
+restent distinctes des simulations : voir [PERFORMANCE](PERFORMANCE.md).

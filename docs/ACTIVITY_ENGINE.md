@@ -1,4 +1,8 @@
-# P1.3.4 — activité clavier/souris
+# Moteur d’activité clavier/souris — référence V3
+
+Référence au code `e458471`, examinée le 13 novembre 2026. Les anciennes
+procédures et validations sont [archivées](archive/P1.3.4_ACTIVITY_RESULTS.md) ;
+elles ne certifient pas l’état actuel d’une installation.
 
 Le temps de session conserve son sens V2 : temps monotone éveillé et
 déverrouillé. Le temps d'activité est un sous-ensemble indépendant de ces
@@ -13,9 +17,17 @@ un `InputSample`. Les nouvelles contributions sont bornées par le delta de
 session déjà validé par V2. Leur durée est exclusivement monotone.
 
 La détection est activée par défaut, avec cinq minutes de grâce. Les valeurs
-acceptées sont 1, 5, 10, 15 et 30 minutes. Le polling natif central est de 1 Hz ;
-il fonctionne également lorsque les fenêtres sont masquées. Les checkpoints
-restent à 60 secondes, avec écriture supplémentaire aux frontières utiles.
+acceptées sont 1, 5, 10, 15 et 30 minutes. Le moniteur Windows possède un timer
+à 1 Hz, mais son callback actuel lit
+seulement le snapshot existant, sans nouvelle lecture d’horloge ou d’entrée.
+Les fournisseurs des vues et les événements déclenchent les observations.
+Une collecte à 1 Hz lorsque les fenêtres sont masquées et un checkpoint durable
+toutes les 60 secondes ne sont donc pas garantis : voir la
+[SPEC — cadence](SPEC.md#cadence-et-limite-dintégration). La cible de checkpoint
+est de 60 secondes de l’échantillon connu, avec écritures supplémentaires aux
+frontières utiles. Cette limite d’intégration ne modifie pas les règles pures
+d’ActivityTracker décrites ci-dessous.
+
 Les périodes civiles réutilisent `calendarPeriodContaining()` et les intersections
 réutilisent `contributionWithin()`.
 
@@ -156,4 +168,7 @@ migration refuse toute autre destination. La source est ouverte en lecture
 seule et sauvegardée par l'API SQLite. Les probes de ressources créent leur
 propre répertoire temporaire et n'ouvrent jamais le profil réel.
 
-Résultats et limites : [P1.3.4_ACTIVITY_RESULTS.md](archive/P1.3.4_ACTIVITY_RESULTS.md).
+Résultats historiques et limites :
+[P1.3.4_ACTIVITY_RESULTS.md](archive/P1.3.4_ACTIVITY_RESULTS.md). Ces commandes
+ne constituent pas une nouvelle validation ; le probe moteur isolé ne qualifie
+pas la cadence du callback de production lorsque les vues sont masquées.

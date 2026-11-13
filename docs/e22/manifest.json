@@ -60,23 +60,23 @@
     },
     {
       "file": "interactions-after-1050.log",
-      "bytes": 216,
-      "sha256": "509034a60d8edd4bcc8cab7bc66878afdb5104bca34a1da83557ea7864404d64"
+      "bytes": 212,
+      "sha256": "feb064c875f39c5b76e71a08d5c456479f0ea3cb6e0906279dd991c4506f3472"
     },
     {
       "file": "interactions-after-720.log",
-      "bytes": 229,
-      "sha256": "fd4023aa74f9ad8d12a5db1524716024a601005537d7f6796d00e621eeb0be2c"
+      "bytes": 225,
+      "sha256": "cb07b883ad4d3f3b6e63d7760d35141b5586b8528b8f3d5f3288e06796d5190e"
     },
     {
       "file": "interactions-before-1050.log",
-      "bytes": 216,
-      "sha256": "509034a60d8edd4bcc8cab7bc66878afdb5104bca34a1da83557ea7864404d64"
+      "bytes": 212,
+      "sha256": "feb064c875f39c5b76e71a08d5c456479f0ea3cb6e0906279dd991c4506f3472"
     },
     {
       "file": "interactions-before-720.log",
-      "bytes": 229,
-      "sha256": "fd4023aa74f9ad8d12a5db1524716024a601005537d7f6796d00e621eeb0be2c"
+      "bytes": 225,
+      "sha256": "cb07b883ad4d3f3b6e63d7760d35141b5586b8528b8f3d5f3288e06796d5190e"
     },
     {
       "file": "resource-cycles.log",
@@ -85,24 +85,25 @@
     },
     {
       "file": "resources-after-1050.json",
-      "bytes": 175,
-      "sha256": "b38ff1af10a03061d8e364689118e5c97de2ca7469ae0e0d0371922e277918d7"
+      "bytes": 174,
+      "sha256": "e3a7a1ec72492a489a2f50ff7f70dd916e871e456636c4c3ab160b36f887b32d"
     },
     {
       "file": "resources-after-720.json",
-      "bytes": 174,
-      "sha256": "fe61149e1627a62748df16ef7117a46d1f4cac87d0c09540dd09fb12a5b59c81"
+      "bytes": 173,
+      "sha256": "8ab7c72dcbde37b0f957daef431c9cd6b08abebd594b3271f8080ce079cf430b"
     },
     {
       "file": "resources-before-1050.json",
-      "bytes": 175,
-      "sha256": "ef3d3df87e5ea89c895a4a7f7e074fb265bb7916d702ef381e18920c8ba5172d"
+      "bytes": 174,
+      "sha256": "afd08867493b88ee4d95e6547e80e1978d92a23c55208cd477bdb56178854402"
     },
     {
       "file": "resources-before-720.json",
-      "bytes": 174,
-      "sha256": "6eafe413968f7549892863527a4a590442bc7202815415d418fb6b50a9b8fd8c"
+      "bytes": 173,
+      "sha256": "88442d8a294c3440eebfbbc11918deb9da390149dc715b343fc1e9b9bc203f98"
     }
   ],
-  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged."
+  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged.",
+  "hashBasis": "Git-versioned file bytes; text is LF. A checkout may convert text to CRLF: normalize CRLF to LF before checking, or read the Git blob with git show. Binary captures are unchanged."
 }

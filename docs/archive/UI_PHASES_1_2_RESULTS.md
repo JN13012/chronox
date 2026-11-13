@@ -21,7 +21,7 @@ Commits locaux :
 1. `5cde795 refactor(ui): centralize visual tokens and layout`
 2. `fix(ui): improve dashboard readability and keyboard navigation` (commit de cette livraison).
 
-Aucun push ni déploiement. L'instance officielle est toujours PID [privé], lancée le11/11 à[horaire privé masqué] depuis `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. Son SHA-256 demeure `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
+Aucun push ni déploiement. L'instance officielle est toujours PID [privé], dont l’horaire de lancement est masqué depuis `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. Son SHA-256 demeure `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
 
 ## Changements livrés
 

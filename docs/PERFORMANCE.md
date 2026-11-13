@@ -1,129 +1,95 @@
-# Audit des performances et protocole Windows
+# Performances — protocole et portée des preuves
 
-## Moteur temporel V2 — validation locale du 9 novembre 2026
+Référence au code `e458471`, examinée le 13 novembre 2026. Aucune nouvelle
+mesure, compilation ou exécution de tests n’est revendiquée ici. Les rapports
+historiques gardent leurs dates, chiffres, environnements et limites ; leurs
+résultats ne constituent pas un profil de la version actuelle en production.
 
-Le banc natif isolé compare les sources d6db29d à V2, avec SQLite 3.54.1 et
-bases temporaires. À 1 Hz, deux passages de 30 s par variante : CPU pondéré
-0,154 % d'un cœur pour la référence, 0,103 % pour V2 sans diagnostic et
-0,488 % avec diagnostic ; mémoire privée maximale du banc 1,059 / 1,055 /
-1,004 Mio respectivement. Ces faibles différences par défaut sont sensibles
-au bruit ; elles ne prouvent pas un gain CPU/RAM du produit. Le budget proposé
-de +0,1 point CPU / +2 Mio est respecté dans ce banc uniquement.
+## Preuves disponibles
 
-Le coût p95 du noyau seul est 0,1 µs pour la référence et 0,3 µs pour V2.
-Sur 100 000 lignes anciennes, les quatre rapports ont une médiane de 99,2–133,7 ms
-contre 0,946–1,089 ms après choix explicite des index et parcours des jours actifs.
-Le rendu, le démarrage et la migration utilisateur ne sont pas mesurés. Aucun
-déploiement n'a été effectué ; matériel de veille/reprise NON TESTÉ.
-Méthode, limites et preuves : [TEMPORAL_ENGINE_RESULTS.md](archive/TEMPORAL_ENGINE_RESULTS.md).
+| Référence | Ce qu’elle mesure ; limite |
+|---|---|
+| [Baseline P1/P1.2 et WSL](archive/PERFORMANCE_BASELINE.md) | Anciens échantillons de processus, stockage et requêtes ; Windows/WSL séparés. Ces mesures uniques ne sont pas répétées ici. |
+| [Moteur V2](archive/TEMPORAL_ENGINE_RESULTS.md) | Banc natif moteur/SQLite sans UI, sur données synthétiques ; coût du diagnostic séparé. |
+| [Activité P1.3.4](archive/P1.3.4_ACTIVITY_RESULTS.md) | Probes isolés V2/V3 et cycles de fenêtre de test ; pas de qualification prolongée du produit complet. |
+| [Phases UI 1–2](archive/UI_PHASES_1_2_RESULTS.md), [référence française](archive/UI_DASHBOARD_REFERENCE.md) | Fixtures de présentation ; limites de captures alors consignées et dépassement mémoire de l’itération française conservé. |
+| [E2.1](archive/E2_1_NATIVE_FINISH_REVIEW.md), [E2.2 en revue](E2_2_TITANIUM_PROTOTYPE.md) | Captures, essais ciblés et relevés courts de fixtures ; ni moteur installé, ni validation artistique générale, ni endurance. |
 
-## Mesures antérieures
+Un compteur CPU à zéro signifie qu’aucun incrément utile n’a été résolu pendant
+l’échantillon. Une variation courte ne prouve pas un gain ; des handles stables
+sur 100 cycles ne certifient pas l’absence de fuite sur plusieurs heures.
+Les résultats FAIL, NON TESTÉ et NON CONCLUANT des étapes restent visibles.
 
-Les relevés P1/WSL et leur environnement sont conservés dans
-[PERFORMANCE_BASELINE.md](archive/PERFORMANCE_BASELINE.md).
+## Comportement statique actuel à vérifier en mesure
 
-## Audit statique du comportement
+- La boucle Win32 attend dans `GetMessageW`, avec un timer central à 1 Hz.
+  **Ce timer ne réalise pas lui-même de nouvelle observation** dans le callback
+  de `main.cpp`. Le widget et le dashboard sollicitent leurs fournisseurs de
+  données selon leur visibilité ; voir [SPEC — cadence](SPEC.md#cadence-et-limite-dintégration).
+  Ne pas déduire du seul timer une collecte permanente ou un checkpoint chaque minute.
+- Le widget visible/déployé actualise à la seconde lorsque la session compte ;
+  le dashboard visible possède un rafraîchissement de 15 secondes. Rendu,
+  récupération des données et checkpoint sont des opérations distinctes.
+- Les transactions durables incluent transitions et checkpoints ; SQLite utilise
+  un journal DELETE et `synchronous=FULL`. Navigation ou repaint ne signifient
+  pas une écriture par pixel ou par ligne ; mesurer les E/S réelles séparément.
+- Les PNG sont décodés et mis en cache à la taille utile. Pas de rendu 3D
+  permanent ni de thread applicatif supplémentaire pour le diagnostic ;
+  les bibliothèques Windows peuvent créer leurs propres threads.
+- SQLite est liée statiquement ; les imports et le runtime MSVC doivent être
+  vérifiés sur le binaire réellement distribué, sans reprendre une ancienne taille.
 
-- **Repos CPU :** la boucle de messages Windows attend dans `GetMessageW`; il
-  n’y a pas de boucle de polling. Le moniteur de session garde son timer d’une
-  minute. Le widget actualise ses valeurs à la seconde seulement s’il est
-  visible, déployé et que le suivi compte ; le timer s’arrête lorsqu’il est
-  rétracté ou en pause. Les courts échantillons Windows sont indiqués plus
-  haut.
-- **Écritures SQLite :** une transition ouvre ou ferme un intervalle dans une
-  transaction. Tant qu’un intervalle est actif, le timer sauvegarde son point
-  de contrôle au plus une fois par minute. SQLite est en journal DELETE avec
-  `synchronous=FULL`. Quand le compteur est inactif, le point de contrôle ne
-  modifie pas la base.
-- **Mémoire et allocations :** les images sont réduites à la taille du widget
-  avant la mise en cache Direct2D ; le processus n’alloue pas un bitmap de
-  1254 × 1254 pixels par couche. Les compteurs Release observés sont indiqués
-  plus haut. Aucun profil de tas, test de fuite Win32 ou essai de stabilité
-  prolongé n’a été réalisé.
-- **Threads et handles :** le code n’ajoute pas de thread applicatif dédié ;
-  les API et bibliothèques Windows créent cependant des threads internes.
-  Les compteurs réels du processus Release sont indiqués plus haut. Aucun
-  suivi de dérive des handles ou threads sur plusieurs heures n’a été fait.
-- **Verrouillage, veille et réveil :** le noyau automatisé couvre les
-  transitions et le réveil d’une session verrouillée. Les notifications Win32
-  réelles, l’écriture pendant la demande de veille et le comportement matériel
-  n’ont pas été exercés sur ce PC.
-- **Exécutable et runtime :** les tailles des binaires Release sont indiquées
-  plus haut. `dumpbin /dependents` a confirmé les imports Win32, WTS, Shell,
-  OLE, Direct2D et DirectWrite, ainsi que `MSVCP140.dll`, `VCRUNTIME140.dll`,
-  `VCRUNTIME140_1.dll` et l’API-set CRT. SQLite est compilé statiquement.
-  Un PC cible où le runtime MSVC manque peut nécessiter Microsoft Visual C++
-  Redistributable 2015–2022 x64. WIC est activé via COM. La présence des outils
-  WPR et Application Verifier n’équivaut pas à un profil : aucun scénario de
-  diagnostic prolongé n’a été exécuté.
+## Protocole reproductible
 
-## Protocole reproductible sur Windows
+Choisir avant l’acquisition : commit, hash du binaire, configuration Release,
+Windows/SDK/runtime, CPU et processeurs logiques, DPI, dimensions clientes,
+jeu de données, état de chauffe, durée et répétitions. Comparer la même fixture
+et le même parcours ; ne pas confondre fixture, probe moteur et application.
 
-Pour compléter les mesures P1, exécuter les relevés sur plusieurs heures, dans
-les états déployé, rétracté, masqué et en pause, sur le même PC et build
-Release. Noter la version Windows, le CPU, le nombre de processeurs logiques,
-le commit, la taille et la date de l’exécutable. Ne pas mélanger Debug et
-Release.
-
-1. Construire et tester le binaire Release :
+1. Construire et exécuter les tests isolés sans utiliser la base personnelle :
 
    ```powershell
    cmake -S . -B build -A x64
-   cmake --build build --config Release --parallel
+   cmake --build build --config Release
    ctest --test-dir build -C Release --output-on-failure
-   Get-Item .\build\src\Release\chronox.exe | Select-Object Length,LastWriteTime
    ```
 
-2. Pour le repos, lancer Chronox, attendre cinq minutes sans interaction, puis
-   relever une fois par seconde les compteurs du processus. Dans une seconde
-   fenêtre PowerShell, utiliser le script suivant et répéter la capture pendant
-   au moins cinq transitions de verrouillage/déverrouillage :
+2. Pour le rendu, utiliser les bancs et états de [UI_SPEC](UI_SPEC.md#revue-reproductible-et-limites).
+   Échauffer les mêmes pages avant les relevés ; effectuer les comparaisons sans
+   compilation/CTest simultanés, répéter les acquisitions et consigner le bruit.
+3. Relever temps CPU cumulé et durée monotone d’observation. CPU « un cœur » =
+   `100 × delta CPU / durée`, CPU machine = cette valeur divisée par le nombre
+   de processeurs logiques. Relever mémoire privée/working set, handles,
+   GDI/USER, threads et E/S, avec valeurs de début/fin et pics identifiés.
+4. Mesurer séparément repos visible, widget rétracté/masqué, dashboard
+   ouvert/masqué, activité/inactivité, transitions et navigation. Sur un profil
+   isolé autorisé, vérifier directement la progression des observations et
+   checkpoints dans chaque combinaison de visibilité : un écran figé seul
+   ne démontre ni arrêt du moteur ni durabilité.
+5. Exercer les cycles ouvrir/masquer/redimensionner, puis une session prolongée
+   de plusieurs heures. Examiner tendances de mémoire/handles et E/S. WPR/WPA
+   ou un outil équivalent peuvent compléter ; leur présence n’est pas une trace.
+6. Qualifier séparément verrouillage, veille/reprise, hibernation et redémarrage
+   réels dans une session dédiée. Préserver l’instance et les données courantes ;
+   ne pas provoquer de transition matérielle ou de migration comme effet de
+   bord d’un audit documentaire. Les simulations ne valident pas le matériel.
+7. Contrôler les dépendances du candidat avec `dumpbin /dependents` et qualifier
+   installation/mise à jour/restauration séparément des coûts du moteur.
 
-   ```powershell
-   $p = Get-Process chronox
-   $cpu = $p.CPU
-   $sampleTime = [DateTime]::UtcNow
-   1..300 | ForEach-Object {
-       Start-Sleep -Seconds 1
-       $p = Get-Process -Id $p.Id -ErrorAction Stop
-       $now = [DateTime]::UtcNow
-       $seconds = ($now - $sampleTime).TotalSeconds
-       $cpuPercent = 100 * ($p.CPU - $cpu) / $seconds
-       [pscustomobject]@{
-           Utc = $now.ToString('o')
-           CpuOneCorePercent = [math]::Round($cpuPercent, 4)
-           CpuMachinePercent = [math]::Round(
-               $cpuPercent / [Environment]::ProcessorCount, 4)
-           PrivateBytes = $p.PrivateMemorySize64
-           WorkingSetBytes = $p.WorkingSet64
-           Handles = $p.HandleCount
-           Threads = $p.Threads.Count
-       }
-       $cpu = $p.CPU
-       $sampleTime = $now
-   } | Export-Csv .\chronox-process.csv -NoTypeInformation
-   ```
+Les probes et répétitions de migration décrits dans [ACTIVITY_ENGINE](ACTIVITY_ENGINE.md#validation-reproductible-isolée)
+utilisent leurs propres copies ; leur destination doit être neuve. Une base
+de grande taille doit être synthétique ou anonymisée. Conserver les traces
+réelles privées ; publier seulement des résultats minimaux et des fixtures.
 
-   Les pourcentages CPU sont calculés à partir du temps CPU cumulé, normalisé
-   sur un cœur puis sur le nombre de processeurs logiques.
-3. Pour les allocations, les fuites et les E/S, effectuer une trace d’au moins
-   15 minutes avec Windows Performance Recorder/Analyzer ou un outil équivalent
-   sur la build Release. Inclure CPU, heap/processus et activité disque ; relever
-   les écritures pendant une période stable, un verrouillage et une veille.
-   Enregistrer la base avant et après avec :
+## Critères et limites d’acceptation
 
-   ```powershell
-   Get-Item "$env:LOCALAPPDATA\Chronox\chronox.db" | Select-Object Length,LastWriteTime
-   ```
+Définir le budget et le protocole avant la comparaison. Les marges des anciens
+rapports étaient propres à leurs bancs ; elles ne constituent pas un SLA
+commercial. Refuser une croissance répétée inexpliquée des ressources ou une
+perte/double contribution ; documenter les écarts et leurs conditions sans
+assouplir silencieusement les invariants.
 
-4. Répéter les scénarios réels : session déverrouillée, `Win+L`, veille,
-   réveil, verrouillage avant veille et arrêt/redémarrage. Vérifier les rapports,
-   la dernière période persistée et l’absence de temps compté lorsque Chronox
-   était arrêté. Ne déclarer ces scénarios validés qu’après leur exécution.
-5. Mesurer la mémoire privée, le pic RAM, les handles et les threads sur la
-   même durée, puis contrôler les dépendances du binaire Release avec
-   `dumpbin /dependents build\src\Release\chronox.exe` depuis une invite
-   développeur Visual Studio. SQLite ne doit pas nécessiter de DLL séparée ;
-   vérifier les runtimes Visual C++ indiqués par les imports.
-
-Les étapes Windows ci-dessus restent à exécuter avec un build MSVC Release réel.
+L’endurance du produit complet, les scénarios matériels et la cadence avec
+vues masquées restent à qualifier sur le candidat concerné. Les seuils définitifs,
+la matrice des PC/Windows et le support relèvent du jalon Personal de la
+[roadmap](ROADMAP.md). Aucun ancien résultat ne vaut acceptation automatique.

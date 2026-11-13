@@ -49,24 +49,25 @@
     },
     {
       "file": "interaction-1050.log",
-      "bytes": 216,
-      "sha256": "509034a60d8edd4bcc8cab7bc66878afdb5104bca34a1da83557ea7864404d64"
+      "bytes": 212,
+      "sha256": "feb064c875f39c5b76e71a08d5c456479f0ea3cb6e0906279dd991c4506f3472"
     },
     {
       "file": "interaction-720.log",
-      "bytes": 229,
-      "sha256": "fd4023aa74f9ad8d12a5db1524716024a601005537d7f6796d00e621eeb0be2c"
+      "bytes": 225,
+      "sha256": "cb07b883ad4d3f3b6e63d7760d35141b5586b8528b8f3d5f3288e06796d5190e"
     },
     {
       "file": "resources-1050.json",
-      "bytes": 174,
-      "sha256": "8e986f8de7beea9aad1bd10248c812d674adc4b20e120aaa4b4db89571a3bce0"
+      "bytes": 173,
+      "sha256": "950df375a959ce8b0bbfa8aef39b295ddb016441a3c49b588a726e72cbfecd61"
     },
     {
       "file": "resources-720.json",
-      "bytes": 173,
-      "sha256": "5b48a98d717bc67d09b5d057d4bdb728fdc9996188cb1cf96c0802c3ff4f5583"
+      "bytes": 172,
+      "sha256": "261b74af14a159e68d377f67835b59245d510c271fa24ca0b19b290a7b540c34"
     }
   ],
-  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged."
+  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged.",
+  "hashBasis": "Git-versioned file bytes; text is LF. A checkout may convert text to CRLF: normalize CRLF to LF before checking, or read the Git blob with git show. Binary captures are unchanged."
 }
