@@ -1,5 +1,9 @@
 # Chronox E1.4 — livraison A, B et C
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 Date : 12 novembre 2026. Arrêt obligatoire avant D ; design premium non commencé.
 
 ## Commits et périmètre
@@ -8,7 +12,7 @@ Date : 12 novembre 2026. Arrêt obligatoire avant D ; design premium non commenc
 - B : 57e7c19 — sept durées hebdomadaires et détail à la seconde.
 - C : commit contenant ce rapport — lecture paginée, filtre et copie.
 
-TemporalEngine, ActivityTracker, widget, schéma SQLite et règles d'écriture restent inchangés. Les ajouts de stockage sont des SELECT et des surcharges de lecture. Les nouveaux fournisseurs ne font pas avancer le moteur. Aucun lancement du binaire de production, aucune installation, aucun push. Le processus installé 21752 était présent au départ ; il est absent au contrôle final. Les outils de cette tâche ne l’ont ni arrêté ni relancé ; la cause de sa disparition n’a pas été déterminée. Les fichiers Git préexistants non suivis et la suppression préexistante d'une référence PNG sont exclus des commits.
+TemporalEngine, ActivityTracker, widget, schéma SQLite et règles d'écriture restent inchangés. Les ajouts de stockage sont des SELECT et des surcharges de lecture. Les nouveaux fournisseurs ne font pas avancer le moteur. Aucun lancement du binaire de production, aucune installation, aucun push. Le processus installé [PID privé] était présent au départ ; il est absent au contrôle final. Les outils de cette tâche ne l’ont ni arrêté ni relancé ; la cause de sa disparition n’a pas été déterminée. Les fichiers Git préexistants non suivis et la suppression préexistante d'une référence PNG sont exclus des commits.
 
 ## Définitions
 

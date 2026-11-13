@@ -89,3 +89,16 @@ cmake --build build --config Release --target chronox_dashboard_review chronox_d
 Point d'arrêt : **revue visuelle du prototype Vue générale uniquement**. Aucune généralisation du design system avant validation.
 
 Commit de code local : 7f380ef — feat(ui): add isolated Titanium overview prototype. Les modifications locales préexistantes sont préservées et exclues de ce commit.
+
+## Copies publiées et provenance
+
+Les chemins de profil dans les logs de compilation/CTest sont anonymisés ;
+les manifestes décrivent les copies publiées. Les captures E2.1/E2.2, issues
+des fixtures, sont inchangées. La référence artistique française et l’ancienne
+capture du widget dans `assets/references/` ont reçu des masques opaques sur
+les données personnelles ou d’origine incertaine ; les autres pixels sont
+identiques aux originaux privés. Ces références masquées ne prouvent aucun
+résultat fonctionnel. Les logs d’interactions au contenu identique sont conservés
+comme traces d’exécutions distinctes, sans les compter comme preuves indépendantes
+supplémentaires. Les fichiers originaux peuvent rester accessibles dans les
+anciens commits Git ; aucune réécriture d’historique n’a été effectuée.

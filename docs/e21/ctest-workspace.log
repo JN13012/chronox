@@ -1,4 +1,5 @@
-Test project C:/Users/Cyber/Documents/WorkShop/Chronox/build
+Publication copy: personal profile paths anonymized; original results preserved.
+Test project %USERPROFILE%/Documents/WorkShop/Chronox/build
       Start  1: chronox_ui_layout_tests
  1/28 Test  #1: chronox_ui_layout_tests .................   Passed    0.04 sec
       Start  2: chronox_activity_storage_tests

@@ -1,5 +1,9 @@
 # Chronox V3 — Audit UX/UI avant refonte
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 Date : 11 novembre 2026. Périmètre : présentation uniquement, aucune implémentation.
 
 ## Verdict et niveau de preuve
@@ -7,7 +11,7 @@ Date : 11 novembre 2026. Périmètre : présentation uniquement, aucune impléme
 **À CORRIGER avant validation graphique. Audit statique terminé ; qualification visuelle Windows NON CONCLUANTE.** Les constats ci-dessous séparent ressources effectivement regardées, code lu, calculs géométriques et essais non exécutés. Ils ne remettent pas en cause la validation du moteur V3.
 
 - HEAD vérifié : `26687685951a6b30a24519a253d372bba733dab2`.
-- Instance officielle observée : PID 24500, `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. SHA-256 : `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
+- Instance officielle observée : PID [PID privé], `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. SHA-256 : `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
 - `ctest --test-dir build -C Release -N` : 26 suites présentes. **Pas de réexécution** ni de nouveau résultat 26/26 revendiqué pendant cet audit documentaire.
 - Aucun arrêt/lancement d'application, changement de préférence, accès SQLite ou changement du moteur. Aucun push ni commit.
 - Capture et navigation Windows **NON TESTÉES** : tentative `sky.list_windows()` via la compétence Computer Use ; erreur `Computer Use native pipe is unavailable ... (os error 2)`. Aucun contournement par injection Win32.

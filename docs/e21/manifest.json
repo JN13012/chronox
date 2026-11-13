@@ -4,23 +4,23 @@
   "files": [
     {
       "file": "build-release.log",
-      "bytes": 2965,
-      "sha256": "e1b62aac0c7930f0ffa117b7c7dfa8b72285bb0c5cd589bb16a655594cbe857f"
+      "bytes": 2997,
+      "sha256": "362a7f5117f59053d3f95bbef86529938782afcc08a5c459c7f1ea3fe30b40b3"
     },
     {
       "file": "build-review.log",
-      "bytes": 1116,
-      "sha256": "7d516d6f2e0eb7bbac5f86be3d45b4fbd99aac0bd2861ecda2cb6a6acb19cdf5"
+      "bytes": 1173,
+      "sha256": "2f16f5abc7315a8265a72a141b8cd45f49891ea630e00bcb811d1779757150e3"
     },
     {
       "file": "ctest-committed.log",
-      "bytes": 3600,
-      "sha256": "1ca2d909c666387b6eb9b7b0395d54ce7a091664a825e3f6573b6dd06a43f105"
+      "bytes": 3619,
+      "sha256": "ad4c2f1d7aa94796a68bcc0dcd550d83e42f01633fdddef5963b1201a80e086c"
     },
     {
       "file": "ctest-workspace.log",
-      "bytes": 3580,
-      "sha256": "dccd7400cf622df2905e6897417fe9f6de06449a93786e37b1ce4f78f93fcf87"
+      "bytes": 3599,
+      "sha256": "191cfc1bece4c2e4ebae9aa9ff2acccf54003fee3a0ffd76bf1a5ba857ae0bf6"
     },
     {
       "file": "dashboard-1050x700-active.jpg",
@@ -67,5 +67,6 @@
       "bytes": 173,
       "sha256": "5b48a98d717bc67d09b5d057d4bdb728fdc9996188cb1cf96c0802c3ff4f5583"
     }
-  ]
+  ],
+  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged."
 }

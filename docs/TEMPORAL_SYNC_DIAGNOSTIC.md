@@ -1,5 +1,9 @@
 # Chronox — diagnostic de synchronisation temporelle
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 Diagnostic du **9 novembre 2026**, sur HEAD `d6db29d`, avant P1.3.4.
 
 **Verdict global : NON CONCLUANT sur l'origine exacte de l'avance historique.**
@@ -50,13 +54,13 @@ décrite dans SPEC.md ; il ne garantit pas que les timestamps restent synchronis
 `build/audit-p133/clock-changes.json` a été confronté aux événements System
 Kernel-General 1 et au journal Time-Service/Operational en lecture seule.
 
-- Le **09/11 à 09:57:05 UTC** : correction explicite de **−1,9210013 s**, par
+- Le **09/11 à [horaire privé masqué]** : correction explicite de **−1,9210013 s**, par
   `svchost.exe`, avec synchronisation `time.windows.com` confirmée par Time-Service.
   Elle explique au plus une composante de l'avance, pas les ~86 s entières.
 - Les grands sauts positifs de raison 2 sont décrits par Windows comme une
   synchronisation avec l'horloge matérielle. Ils coïncident avec les cycles
   veille/hibernation/reprise : par exemple **+2 767,735220 s** le 09/11 à
-  08:27:48 UTC et **+74 530,579319 s** à 05:13:15 UTC. Leur somme ne constitue
+  [horaire privé masqué] et **+74 530,579319 s** à [horaire privé masqué]. Leur somme ne constitue
   pas une mesure d'erreur Chronox ; elle comprend des périodes de suspension.
 - Les événements opérationnels 261 du 07–09/11 ne révèlent pas une autre
   correction explicite de ~86 s. L'absence de saut journalisé ne prouve pas
@@ -74,7 +78,7 @@ d'exécution ne sont pas suivies automatiquement. Ce mécanisme reproduit une
 avance après correction arrière et sa propagation possible au redémarrage.
 
 **Non établi :** l'événement précis qui a créé la totalité de l'avance du
-processus historique 8932. Il manque les couples UTC/QPC et les décisions de
+processus historique [PID privé]. Il manque les couples UTC/QPC et les décisions de
 réancrage de ce processus. Les pistes encore ouvertes sont un ancrage déjà
 décalé, une borne héritée de SQLite, et le comportement des reprises/ajustements
 sur une exécution de plusieurs jours. La correction explicite de −1,921 s ne
@@ -86,14 +90,14 @@ un changement de fuseau ou SQLite comme origine du décalage.
 
 ### Instance actuelle et méthode
 
-L'instance actuelle est **PID 29868**, démarrée à **16:21:52,988 heure de Paris**,
-avant les mesures de ce diagnostic. Le processus précédent 8932 n'est plus
+L'instance actuelle est **PID [PID privé]**, démarrée à **[horaire privé masqué] heure de Paris**,
+avant les mesures de ce diagnostic. Le processus précédent [PID privé] n'est plus
 disponible. Aucun redémarrage n'a été effectué par ce diagnostic.
 
 Le binaire installé et celui du build ont la même empreinte SHA-256 :
 `B52594DC4B3C24DF250F5B0FD9C8755049F68FF37B37A69B0B92A59C28E3BEB1`,
 également consignée dans l'audit précédent. L'intervalle 41 est maintenant fermé
-à **15:21:23,044758 UTC** ; l'intervalle 42 commence à **15:21:53,038857 UTC**.
+à **[horaire privé masqué]** ; l'intervalle 42 commence à **[horaire privé masqué]**.
 La dernière fin historique est donc antérieure au nouveau départ : elle ne
 force plus une heure future lors de cet alignement.
 
@@ -116,11 +120,11 @@ réancrée à chaque nouveau checkpoint détecté.
 
 | Windows UTC | Chronox UTC projetée | Chronox − Windows | Dernier checkpoint SQLite | Monotone depuis le début |
 |---|---|---:|---|---:|
-| 15:34:18,589642 | indisponible avant observation d'une écriture | — | 15:33:53,111803 | 0,000553 s |
-| 15:34:53,231065 | 15:34:53,100750 | −0,130315 s | 15:34:53,100750 | 34,641974 s |
-| 15:35:53,199942 | 15:35:53,111591 | −0,088351 s | 15:35:53,111591 | 94,610852 s |
-| 15:36:53,179663 | 15:36:53,104464 | −0,075199 s | 15:36:53,104464 | 154,590573 s |
-| 15:37:18,768992 | 15:37:18,693793 | −0,075199 s | 15:36:53,104464 | 180,179902 s |
+| [horaire privé masqué] | indisponible avant observation d'une écriture | — | [horaire privé masqué] | 0,000553 s |
+| [horaire privé masqué] | [horaire privé masqué] | −0,130315 s | [horaire privé masqué] | 34,641974 s |
+| [horaire privé masqué] | [horaire privé masqué] | −0,088351 s | [horaire privé masqué] | 94,610852 s |
+| [horaire privé masqué] | [horaire privé masqué] | −0,075199 s | [horaire privé masqué] | 154,590573 s |
+| [horaire privé masqué] | [horaire privé masqué] | −0,075199 s | [horaire privé masqué] | 180,179902 s |
 
 Avec **un seul ancrage fixe**, la projection reste entre −0,130342 et
 −0,130295 s ; les petites différences entre lignes réancrées sont liées à
@@ -133,12 +137,12 @@ Cette conclusion porte sur le nouveau processus et cette fenêtre uniquement.
 
 | Windows UTC historique | Checkpoint − Windows |
 |---|---:|
-| 10:16:13,751890 | +60,039069 s |
-| 10:16:54,416385 | +79,389610 s |
-| 13:21:16,532893 | +58,344481 s |
-| 13:23:48,528352 | +86,403233 s |
-| 15:09:12,697953 | +62,983881 s |
-| 15:16:04,006319 | +71,722721 s |
+| [horaire privé masqué] | +60,039069 s |
+| [horaire privé masqué] | +79,389610 s |
+| [horaire privé masqué] | +58,344481 s |
+| [horaire privé masqué] | +86,403233 s |
+| [horaire privé masqué] | +62,983881 s |
+| [horaire privé masqué] | +71,722721 s |
 
 Ces valeurs décrivent **le checkpoint**, pas directement l'heure courante du
 moteur. Pour une avance interne constante `D` et un checkpoint âgé de `A`
@@ -147,7 +151,7 @@ secondes, la valeur observée est `D − A`. Le timer de persistance est à
 Ces six valeurs ne démontrent pas une dérive de 58 à 86 secondes.
 
 Le fichier `sql-display-consistency.json` donne en plus une avance estimée
-d'au moins **86,276829 s** à 15:13:20,842 UTC, déduite du début de l'intervalle
+d'au moins **86,276829 s** à [horaire privé masqué], déduite du début de l'intervalle
 et de la durée active affichée à la seconde. Le rafraîchissement et le moment
 de capture empêchent d'en faire une borne supérieure précise.
 
@@ -183,7 +187,7 @@ Les timestamps peuvent aussi désigner un futur apparent et compliquer les
 comparaisons avec d'autres journaux.
 
 **Veille réelle : réserve indépendante.** Windows journalise un épisode de
-veille moderne le 09/11 entre **14:07:09,762891 et 14:08:38,554967 UTC**
+veille moderne le 09/11 entre **[horaire privé masqué] et [horaire privé masqué]**
 (88,792076 s), alors que l'intervalle historique 41 reste continu. L'exclusion
 effective de cette période n'est pas démontrée. Sans trace des notifications
 reçues par Chronox ni durée monotone historique de référence, on ne peut pas
@@ -287,7 +291,7 @@ Preuves locales ignorées par Git dans `build/temporal-sync-evidence/` :
 `analyze_evidence.py` reconstruit `summary.json` à partir des fichiers enregistrés.
 
 Les sources moteur et d'intégration sont inchangées (empreintes contrôlées),
-PID 29868 conservé pendant le diagnostic. La suppression locale préexistante
+PID [PID privé] conservé pendant le diagnostic. La suppression locale préexistante
 de l'image de référence a été laissée intacte. Ajouts limités au présent
 rapport et au banc de diagnostic. Aucun arrêt, installation, changement
 d'heure Windows, écriture dans SQLite utilisateur, commit ou push. P1.3.4

@@ -40,13 +40,13 @@
     },
     {
       "file": "build-fixtures.log",
-      "bytes": 1196,
-      "sha256": "0719be28a07ef219aebeffcbb307a05ebac6869a47575333c306f618213bc80b"
+      "bytes": 1251,
+      "sha256": "663a44945217555d65abab90c18b222698ceb1073ea8e9960143f1ab522e3a4d"
     },
     {
       "file": "build-release.log",
-      "bytes": 3233,
-      "sha256": "1880872d61860af272bdcd87494720e9c467d1d73443c8bcd25c17b41f28e085"
+      "bytes": 3262,
+      "sha256": "9d7970c6baec4c29e5cd56507fc30cf60bb94fe1601efc5fcc483bae726ca240"
     },
     {
       "file": "comparison.html",
@@ -55,8 +55,8 @@
     },
     {
       "file": "ctest.log",
-      "bytes": 3838,
-      "sha256": "6695408805245a8ab6661a01fcd92b59782dc7abe58065de86bf1836ba79f488"
+      "bytes": 3853,
+      "sha256": "f0189cb453a6167b4248be29d36462fa2ecbca34524341ccf02ab14ae072c58b"
     },
     {
       "file": "interactions-after-1050.log",
@@ -103,5 +103,6 @@
       "bytes": 174,
       "sha256": "6eafe413968f7549892863527a4a590442bc7202815415d418fb6b50a9b8fd8c"
     }
-  ]
+  ],
+  "publicationNotice": "Personal profile paths in build/CTest logs anonymized on 2026-11-13. Sizes and hashes describe public copies; original evidence preserved privately. Test results and fixture captures unchanged."
 }

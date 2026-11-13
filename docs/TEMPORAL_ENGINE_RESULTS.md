@@ -1,5 +1,9 @@
 # Chronox — validation du moteur temporel V2
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 9 novembre 2026. Livraison locale en cinq étapes, sans déploiement.
 
 **PASS pour la validation automatisée et le budget du banc isolé.**
@@ -155,7 +159,7 @@ L'inscription aux API et les simulations ne transforment pas ces points en PASS.
 Une correction détectée est datée à son observation ; la résolution de lecture
 et le seuil de détection ne permettent pas de reconstituer un instant manquant.
 
-L'instance installée demeure PID **29868**, démarrée le 09/11 à 16:21:52,988
+L'instance installée demeure PID **[PID privé]**, démarrée le 09/11 à [horaire privé masqué]
 heure de Paris. Empreinte installée inchangée :
 `B52594DC4B3C24DF250F5B0FD9C8755049F68FF37B37A69B0B92A59C28E3BEB1`.
 Seul le build local a été remplacé. Aucun lancement de `chronox.exe`, installateur,

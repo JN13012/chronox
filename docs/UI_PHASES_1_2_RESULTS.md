@@ -1,5 +1,9 @@
 # Chronox — Livraison UX/UI, phases 1 et 2
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 Date utilisateur : 12 novembre 2026. Arrêt avant revue visuelle et avant modification du widget.
 
 ## Résultat
@@ -11,7 +15,7 @@ Commits locaux :
 1. `5cde795 refactor(ui): centralize visual tokens and layout`
 2. `fix(ui): improve dashboard readability and keyboard navigation` (commit de cette livraison).
 
-Aucun push ni déploiement. L'instance officielle est toujours PID24500, lancée le11/11 à09:52:20+01:00 depuis `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. Son SHA-256 demeure `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
+Aucun push ni déploiement. L'instance officielle est toujours PID [privé], lancée le11/11 à[horaire privé masqué] depuis `%LOCALAPPDATA%\Programs\Chronox\chronox.exe`. Son SHA-256 demeure `52B4DEE259F9991C9B6FE50B6AE1A93154B0FDCEA7B4C1C2BF2A7106466BAF44`.
 
 ## Changements livrés
 

@@ -1,5 +1,9 @@
 # Préparation de mise en service V2 — 10 novembre 2026
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 **Verdict de préparation : FAIL — déploiement bloqué.** La répétition sur les
 données utilisateur sauvegardées conserve l'historique et produit des rapports
 corrects, mais révèle une API de cumul incomplète. Aucune installation ni migration
@@ -88,8 +92,8 @@ Ces fichiers contiennent des données personnelles et sont exclus de Git par
 mise en service, conserver une copie vérifiée dans un emplacement de sauvegarde
 durable choisi par l'utilisateur. Aucun fichier de preuve n'a été supprimé.
 
-L'instance installée est restée PID 29868, démarrée le 9 novembre à
-16:21:52 +01:00 ; SHA-256 du binaire installé :
+L'instance installée est restée PID [PID privé], démarrée le 9 novembre à
+[horaire privé masqué] ; SHA-256 du binaire installé :
 `B52594DC4B3C24DF250F5B0FD9C8755049F68FF37B37A69B0B92A59C28E3BEB1`.
 Raccourci : `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Chronox.lnk`.
 HKCU Run : `"%LOCALAPPDATA%\Programs\Chronox\chronox.exe" --startup`

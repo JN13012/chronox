@@ -1,11 +1,18 @@
 # Dashboard — essai de rendu de la référence française
 
+> Copie publique anonymisée le 13 novembre 2026 : chemins personnels, identifiants
+> de processus ou horaires réels masqués selon le fichier. Résultats techniques
+> et date du rapport conservés ; originaux sauvegardés dans une archive privée.
+
 12 novembre 2026. Itération visuelle après les phases UI 1 et 2.
 
 ## Référence et portée
 
-Image fournie : `C:\Users\Cyber\Downloads\Tableau de bord Chronox en français.png`, conservée dans [assets/references/chronox-dashboard-reference-fr.png](../assets/references/chronox-dashboard-reference-fr.png).
-SHA-256 : `6B41198B7C3534008BE73CD1BC1EEE5DD813C83C84AD4F5B6C8DB66012345A4A`.
+Image fournie : `%USERPROFILE%\Downloads\Tableau de bord Chronox en français.png`, conservée dans [assets/references/chronox-dashboard-reference-fr.png](../assets/references/chronox-dashboard-reference-fr.png).
+SHA-256 de la référence originale privée : `6B41198B7C3534008BE73CD1BC1EEE5DD813C83C84AD4F5B6C8DB66012345A4A`.
+La copie publiée masque désormais les valeurs et horaires d’origine non certifiée
+fictive ; elle sert uniquement de référence artistique. SHA-256 de cette copie :
+`496fca35f331c115357f806ab77fb9422fb54560254205b382718a47ec254ca8`.
 
 Le dashboard reprend le fond anthracite, les panneaux en dégradé acier, les contours fins, les accents cyan, la navigation avec pictogrammes, les cartes de périodes, les barres bleues et les lignes alternées des sessions. Les pictogrammes sont des primitives Direct2D ; trois pinceaux de dégradé sont créés par cible et réutilisés, puis libérés avec cette cible. Aucun shader, framework, animation ou polling supplémentaire.
 
