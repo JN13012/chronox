@@ -55,9 +55,10 @@ contributions V1/V2, tandis que la méthode privée `duration(TimeRange, now)`
 exécute toujours la requête V1 sur `session_intervals`. Les deux surcharges
 publiques `duration(CalendarPeriod, ...)` y aboutissent.
 
-Exemple reproductible sur copie : après 15 s mesurées en RAM, le rapport annuel
-vaut `235050987677` µs ; `duration()` retourne encore `235035987677` µs, soit
-15 s omises. Après récupération puis nouveau run propre, les 17 s durables sont
+Exemple reproductible sur copie : noter `S_V1` le cumul historique privé.
+Après 15 s mesurées en RAM, le rapport annuel vaut `S_V1 + 15 s` ;
+`duration()` retourne encore `S_V1`, soit 15 s omises. Le montant historique
+absolu est anonymisé ; la différence constatée et le résultat restent inchangés. Après récupération puis nouveau run propre, les 17 s durables sont
 également absentes de cette API. Les données restent présentes dans SQLite.
 
 Le widget et les fournisseurs du tableau de bord utilisent actuellement
@@ -83,7 +84,7 @@ SHA-256 : `bb238ec118058099cf04e8271d72cca0f1390c72a3d4a52348ab633d46f39179`.
 
 Empreinte des 46 lignes V1 triées par rowid, JSON compact ASCII :
 `60a043d0f2180b347a4a3919a8cec8e25f427dbc3dc903979ce11b2b08776f13`.
-Somme durable V1 : `235035987677` µs. L'inventaire contient les valeurs exactes,
+Somme durable V1 : `S_V1` (valeur personnelle absolue conservée uniquement dans l’archive privée). L'inventaire contient les valeurs exactes,
 les colonnes et les empreintes. La référence est restée identique après essais.
 
 La première capture est documentée dans `rehearsal-20261110/validation.json`.
