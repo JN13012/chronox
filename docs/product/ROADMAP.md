@@ -7,7 +7,7 @@ la [décision 001](../decisions/001-stack-tauri-rust.md).
 | # | Étape | Contenu | Critère de sortie | État |
 |---|---|---|---|---|
 | 0 | **Valider le marché** (en parallèle de 1 à 4) | Analyse des avis concurrents, volumes de recherche, landing page + petite campagne, questionnaire asynchrone ; vérification du nom | Seuils de la [stratégie §8](STRATEGY.md#8-hypothèse-et-vérification-sans-entretiens) atteints | Analyse préliminaire faite |
-| 1 | **Prototype technique** (2–3 jours) | Tauri + icône de barre + capture Rust (application, titre, inactivité) + SQLite + timeline brute | Fenêtre fermée < 30 Mo et < 1 % CPU ; ouverte < 150 Mo ; 1 h sans trou | À faire |
+| 1 | **Prototype technique** (2–3 jours) | Tauri + icône de barre + capture Rust (application, titre, inactivité) + SQLite + timeline brute | Fenêtre fermée < 30 Mo et < 1 % CPU ; ouverte < 150 Mo ; 1 h sans trou | En cours (`app/`). Mesuré le 15/12 : fermée 4,6 Mo et 0,001 % CPU ; ouverte 115 Mo en moyenne, 138 Mo au maximum ; installeur 2,2 Mo ; 29 min sans trou. Reste : 1 h avec verrouillage et veille |
 | 2 | **Cœur de capture** | Portage des [règles de mesure](../spec/MEASUREMENT_RULES.md) et de leurs tests ; capture du contexte ; exclusions et mode privé ; import de la base v0 | Une journée complète capturée sans trou ; tests v0 portés et verts | — |
 | 3 | **Timeline de la journée** (écran central) | Blocs regroupés → attribution projet/client en masse ; règles (« VS Code + dossier X → Projet X ») ; saisie manuelle | Attribuer une journée en moins de 2 minutes | — |
 | 4 | **Daily report automatique** | Brouillon du soir : timeline + commits Git + réunions ; édition, validation, copie vers Slack/Teams/e-mail | Écrire son daily report en moins de 2 minutes | — |

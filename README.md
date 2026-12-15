@@ -29,7 +29,7 @@ technique. Voir la [roadmap](docs/product/ROADMAP.md).
 ## Structure du dépôt
 
 ```text
-app/    nouvelle application (à venir)
+app/    nouvelle application (Tauri 2 + Rust + React), voir app/README.md
 docs/   documentation
 ```
 

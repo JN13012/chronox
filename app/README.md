@@ -1,0 +1,46 @@
+# Chronox — application (prototype, étape 1)
+
+Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
+
+## Ce que fait le prototype
+
+- Capture **toutes les secondes, dans le cœur Rust**, que la fenêtre soit
+  ouverte ou non : exécutable au premier plan, titre de la fenêtre (URL
+  réduites à leur domaine), inactivité (seuil 5 min), verrouillage.
+- Verrouillage, veille, échantillons manqués et sauts d'horloge arrêtent la
+  mesure : rien n'est estimé. Durées issues de l'horloge d'éveil
+  (`QueryUnbiasedInterruptTime`), dates en UTC.
+- Segments écrits dans SQLite (`%LOCALAPPDATA%\com.chronox.desktop\chronox.db`),
+  point de sauvegarde toutes les 30 s et à chaque changement.
+- Icône dans la barre : clic = ouvrir ; menu « Quitter Chronox ». Fermer la
+  fenêtre la **détruit** (WebView libérée) ; la capture continue.
+- Une seule instance.
+- Timeline brute du jour : temps de session, temps actif, par application,
+  liste des segments.
+
+Pas encore : notifications de session/veille (lecture de l'état chaque
+seconde à la place), époques d'horloge, quarantaine de la dernière entrée,
+exclusions, mode privé, import v0. Voir l'étape 2 de la
+[roadmap](../docs/product/ROADMAP.md).
+
+## Code
+
+| Fichier | Rôle |
+|---|---|
+| `src-tauri/src/capture/` | Lecture Windows (Win32), isolée par OS |
+| `src-tauri/src/segmenter.rs` | Observations → segments (logique pure, testée) |
+| `src-tauri/src/recorder.rs` | Segments → SQLite, points de sauvegarde |
+| `src-tauri/src/storage.rs` | Schéma, intégrité, version refusée si inconnue |
+| `src-tauri/src/timeline.rs` | Bornes du jour local, totaux |
+| `src-tauri/src/privacy.rs` | Filtre des titres (URL → domaine) |
+| `src/` | Interface React |
+
+## Commandes
+
+```powershell
+npm install
+npm run tauri dev          # développement
+.\scripts\build.ps1        # exécutable + installeur NSIS (release)
+.\scripts\measure.ps1 -Minutes 10   # mémoire privée et CPU de chronox.exe
+cd src-tauri; cargo test   # tests du cœur
+```
