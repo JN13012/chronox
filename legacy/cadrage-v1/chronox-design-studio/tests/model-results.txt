@@ -1,1 +1,0 @@
-PASS: exact totals, 50 unique sessions, no overlaps, segments, pause/resume, coverage states, validated preferences.

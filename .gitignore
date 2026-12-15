@@ -1,3 +1,17 @@
-/build/
-/out/
-CMakeUserPresets.json
+# Rust / Tauri
+target/
+app/src-tauri/gen/
+
+# Node / front-end
+node_modules/
+dist/
+*.local
+
+# Environnement et fichiers locaux
+.env
+.env.*
+*.db
+*.db-journal
+*.log
+.DS_Store
+Thumbs.db

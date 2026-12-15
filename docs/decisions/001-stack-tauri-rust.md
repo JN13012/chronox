@@ -130,13 +130,16 @@ agent C++ existant + interface WebView2 en React, Windows seulement.
 
 Fait le 15 décembre 2026 :
 
-- Le C++ est figé (étiquette Git `v0-cpp-final`) et rangé dans
-  `legacy/cpp-v0/` ; il n'évolue plus. Son workflow de build est désactivé
-  (`legacy/cpp-v0/ci/windows.yml`).
-- Ses règles de mesure sont reprises dans
-  [MEASUREMENT_RULES.md](../spec/MEASUREMENT_RULES.md) ; ses tests servent de
-  référence au portage.
-- Le nouveau projet vivra dans `app/`.
-- La base personnelle existante (`%LOCALAPPDATA%\Chronox\chronox.db`,
-  schéma 3) sera importée dans le nouveau schéma.
-- Le bug de cadence n'est corrigé dans le C++ **que si** le plan B est retenu.
+- Code C++ figé à l'étiquette Git `v0-cpp-final`, puis **retiré du dépôt**
+  (avec son workflow de build automatique). Ancien cadrage V1 : étiquette
+  `cadrage-v1-archive`.
+- Chronox v0 **désinstallé du poste** : processus arrêté, application,
+  raccourci du menu Démarrer, préférences du registre et données locales
+  supprimés ; aucun démarrage automatique ne subsistait.
+- Base personnelle sauvegardée (empreinte SHA-256 vérifiée) dans
+  `WorkShop\Chronox-archives-privees\v0-database\`, avec le script de retrait
+  `remove-chronox-v0.ps1`.
+- Règles de mesure : [MEASUREMENT_RULES.md](../spec/MEASUREMENT_RULES.md) ;
+  import de l'historique : [V0_IMPORT.md](../spec/V0_IMPORT.md).
+- Le nouveau projet vivra dans `app/`. Le plan B (§4) repartirait du code de
+  l'étiquette `v0-cpp-final`.

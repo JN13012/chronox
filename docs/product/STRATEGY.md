@@ -1,8 +1,8 @@
 # Chronox — Stratégie produit et commerciale
 
-État : 15 décembre 2026. Remplace l'ancienne vision
-([legacy/cpp-v0/docs/PRODUCT_VISION.md](../../legacy/cpp-v0/docs/PRODUCT_VISION.md))
-et le cadrage ([legacy/cadrage-v1/](../../legacy/cadrage-v1/)).
+État : 15 décembre 2026. Remplace l'ancienne vision (`docs/PRODUCT_VISION.md`
+à l'étiquette Git `v0-cpp-final`) et le cadrage V1 (étiquette
+`cadrage-v1-archive`).
 
 ## 1. Constat en une phrase
 
@@ -187,7 +187,7 @@ Prises le 15 décembre 2026 :
 
 - Stack : Tauri 2 + Rust + React/TypeScript, à confirmer par le prototype
   ([décision 001](../decisions/001-stack-tauri-rust.md)).
-- Ancien projet C++ archivé dans `legacy/` (étiquette Git `v0-cpp-final`).
+- Ancien Chronox C++ retiré du dépôt et du poste (étiquette Git `v0-cpp-final`).
 
 Encore ouverte : langues et marchés exacts du lancement (voir §12).
 

@@ -24,19 +24,24 @@ technique. Voir la [roadmap](docs/product/ROADMAP.md).
 | [Roadmap](docs/product/ROADMAP.md) | Étapes, critères de sortie, état |
 | [Décision 001 — stack](docs/decisions/001-stack-tauri-rust.md) | Choix technique et prototype de validation |
 | [Règles de mesure](docs/spec/MEASUREMENT_RULES.md) | Spécification du cœur de capture |
+| [Import v0](docs/spec/V0_IMPORT.md) | Format de l'ancienne base et règles d'import de l'historique |
 
 ## Structure du dépôt
 
 ```text
-app/            nouvelle application (à venir)
-docs/           documentation actuelle
-legacy/
-├── cpp-v0/     ancienne application C++/Win32, figée (étiquette v0-cpp-final)
-└── cadrage-v1/ ancien cadrage produit/UX et prototype React (référence)
+app/    nouvelle application (à venir)
+docs/   documentation
 ```
 
-`legacy/` est conservé comme référence pendant le portage, puis sera retiré ;
-l'étiquette Git `v0-cpp-final` garde la version 0 complète.
+L'ancienne version a été retirée du dépôt et du poste le 15 décembre 2026.
+Elle reste consultable dans l'historique Git :
+
+| Étiquette Git | Contenu |
+|---|---|
+| `v0-cpp-final` | Application C++/Win32 complète, ses tests et sa documentation |
+| `cadrage-v1-archive` | Ancien cadrage produit/UX (ChatGPT) et prototype React, dans `legacy/cadrage-v1/` |
+
+Exemple : `git show v0-cpp-final:src/core/activity_tracker.cpp`.
 
 ## Confidentialité
 
@@ -46,5 +51,5 @@ des personnes.
 
 ## Licence
 
-Aucune licence n'est encore choisie. Les visuels de `legacy/` (images générées,
-références) ne sont pas déclarés libres d'usage commercial.
+Aucune licence n'est encore choisie. Les visuels des anciennes versions (images
+générées, références) ne sont pas déclarés libres d'usage commercial.

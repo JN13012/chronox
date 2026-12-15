@@ -1,10 +1,11 @@
 # Chronox — Règles de mesure
 
 Spécification du cœur de capture, indépendante du langage. Elle reprend les
-règles éprouvées de la version C++ (`legacy/cpp-v0/docs/`, étiquette Git
-`v0-cpp-final`) et ajoute la capture du contexte. Le nouveau cœur doit
+règles éprouvées de la version C++ (étiquette Git `v0-cpp-final`,
+dossier `docs/`) et ajoute la capture du contexte. Le nouveau cœur doit
 respecter chaque règle marquée **[v0]** ; les cas de test de
-`legacy/cpp-v0/src/tests/` servent de référence.
+`src/tests/` à cette étiquette servent de référence
+(`git show v0-cpp-final:src/tests/activity_tracker_tests.cpp`).
 
 ## 1. Quatre notions à ne jamais confondre
 
@@ -116,3 +117,23 @@ pas du travail, du temps actif n'est pas facturable sans validation.
   correction est tracée.
 - Le travail hors ordinateur se saisit manuellement et reste marqué comme
   déclaré.
+
+## 10. Valeurs et détails Windows [v0]
+
+Valeurs éprouvées en v0, à reprendre telles quelles sauf décision contraire.
+
+| Sujet | Règle |
+|---|---|
+| Horloges Windows | Durée : compteur d'éveil non biaisé (`QueryUnbiasedInterruptTimePrecise`) encadré par `QueryPerformanceCounter` ; date : UTC système. Unité interne : microseconde |
+| Divergence d'horloges | Ambiguïté si `|Δ QPC − Δ éveil| > max(2 ms, somme des incertitudes de lecture)` |
+| Lecture lente | Toute lecture d'horloge ou d'entrée de plus de **100 ms** est rejetée |
+| Correction de l'heure | Résidu UTC accumulé > **50 ms** → nouvelle époque ; `WM_TIMECHANGE` déclenche une observation |
+| Verrouillage | Notifications de session (`WTSRegisterSessionNotification`) ; état initial lu au démarrage (`WTSQuerySessionInformation`) |
+| Veille | `WM_POWERBROADCAST` : `PBT_APMSUSPEND` arrête ; `PBT_APMRESUME*` relance et relit l'état de session |
+| Dernière entrée | `GetLastInputInfo` (DWORD en millisecondes) + `GetTickCount64`. Le DWORD est étendu en 64 bits par rapport à l'uptime ; valeur inchangée = aucune nouvelle entrée (même après un tour du compteur) ; régression, valeur future ou incohérente = rejetée et mise en quarantaine jusqu'à une valeur différente et valide |
+| Uptime et veille | L'uptime compte la veille, pas le compteur d'éveil : divergence > **150 ms** → intervalle exclu, activité bloquée jusqu'à reprise/déverrouillage explicite |
+| Limites de l'API | Seule la session Windows courante ; l'horodatage peut régresser (ex. `SendInput`) ; ne prouve pas l'origine physique d'une entrée |
+| Une seule instance | Un seul processus de capture par session Windows (v0 : mutex `Local\\Chronox.SessionMonitor`) |
+| Réglages | Seuil d'inactivité et activation stockés avec les préférences de l'application (en v0 : registre HKCU) |
+
+Format et import de l'historique v0 : voir [V0_IMPORT.md](V0_IMPORT.md).
