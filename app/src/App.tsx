@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DayView, LiveStatus, Segment, getDay, getStatus } from "./api";
+import { DayView, LiveStatus, Segment, getAutostart, getDay, getStatus, setAutostart } from "./api";
 import { appHue, appLabel, formatClock, formatDuration, localDay } from "./format";
 import "./App.css";
 
@@ -77,6 +77,7 @@ export default function App() {
             {status.state === "present" && !status.call && status.active === false && " (inactif)"}
           </span>
         )}
+        <AutostartToggle onError={setError} />
       </header>
 
       {status?.storageError && (
@@ -164,6 +165,31 @@ export default function App() {
         </>
       )}
     </main>
+  );
+}
+
+function AutostartToggle({ onError }: { onError: (e: string) => void }) {
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  useEffect(() => {
+    getAutostart().then(setEnabled, (e) => onError(`Démarrage automatique illisible : ${e}`));
+  }, [onError]);
+  const toggle = async (want: boolean) => {
+    try {
+      setEnabled(await setAutostart(want));
+    } catch (e) {
+      onError(`Démarrage automatique impossible à modifier : ${e}`);
+    }
+  };
+  return (
+    <label className="autostart" title="Chronox démarre dans la zone de notification, sans ouvrir de fenêtre.">
+      <input
+        type="checkbox"
+        checked={enabled ?? false}
+        disabled={enabled === null}
+        onChange={(e) => toggle(e.target.checked)}
+      />
+      Lancer au démarrage de Windows
+    </label>
   );
 }
 

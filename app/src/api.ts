@@ -34,3 +34,5 @@ export interface DayView {
 
 export const getStatus = () => invoke<LiveStatus>("get_status");
 export const getDay = (day: string) => invoke<DayView>("get_day", { day });
+export const getAutostart = () => invoke<boolean>("get_autostart");
+export const setAutostart = (enabled: boolean) => invoke<boolean>("set_autostart", { enabled });

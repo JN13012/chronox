@@ -19,6 +19,7 @@ use serde::Serialize;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
+use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use recorder::Recorder;
 use segmenter::{State, Unavailable};
@@ -27,6 +28,8 @@ use timeline::DayView;
 
 const MAIN_WINDOW: &str = "main";
 const SAMPLE_PERIOD: Duration = Duration::from_secs(1);
+/// Passed by the login entry: start in the tray, without opening the window.
+const AUTOSTART_ARG: &str = "--autostart";
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -62,6 +65,24 @@ fn get_day(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<DayView, St
         .segments_between(from, to)
         .map_err(|e| e.to_string())?;
     Ok(timeline::build_day_view(date, from, to, segments))
+}
+
+/// Whether Chronox starts with the user's session. Off until the user turns it on.
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> Result<bool, String> {
+    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_autostart(enabled: bool, app: AppHandle) -> Result<bool, String> {
+    let launcher = app.autolaunch();
+    if enabled {
+        launcher.enable()
+    } else {
+        launcher.disable()
+    }
+    .map_err(|e| e.to_string())?;
+    launcher.is_enabled().map_err(|e| e.to_string())
 }
 
 fn spawn_capture(core: Arc<Core>) {
@@ -174,6 +195,12 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
+        // Per-user login entry (HKCU Run on Windows), visible in Windows'
+        // startup apps settings. Never enabled without the user's action.
+        .plugin(tauri_plugin_autostart::init(
+            MacosLauncher::LaunchAgent,
+            Some(vec![AUTOSTART_ARG]),
+        ))
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -193,9 +220,17 @@ pub fn run() {
             capture::start();
             spawn_capture(core);
             build_tray(app.handle())?;
+            if !std::env::args().any(|a| a == AUTOSTART_ARG) {
+                show_main_window(app.handle());
+            }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![get_status, get_day])
+        .invoke_handler(tauri::generate_handler![
+            get_status,
+            get_day,
+            get_autostart,
+            set_autostart
+        ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");
 

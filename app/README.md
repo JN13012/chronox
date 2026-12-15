@@ -15,6 +15,10 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 - Icône dans la barre : clic = ouvrir ; menu « Quitter Chronox ». Fermer la
   fenêtre la **détruit** (WebView libérée) ; la capture continue.
 - Une seule instance.
+- Option « Lancer au démarrage de Windows », désactivée par défaut : entrée
+  de démarrage de l'utilisateur (`HKCU\...\Run`, visible dans Paramètres →
+  Applications → Démarrage), lancée avec `--autostart` pour démarrer dans la
+  barre sans ouvrir la fenêtre.
 - Timeline brute du jour : temps de session, temps actif, par application,
   liste des segments.
 
