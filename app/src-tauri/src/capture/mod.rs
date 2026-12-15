@@ -4,9 +4,19 @@
 //! last input. Never keys, clicks, mouse positions, content or screenshots.
 
 #[cfg(windows)]
+mod devices;
+#[cfg(windows)]
+mod power;
+#[cfg(windows)]
 mod windows;
 #[cfg(windows)]
 pub use self::windows::observe;
+
+/// Starts OS notifications (power, display). Call once, before sampling.
+pub fn start() {
+    #[cfg(windows)]
+    power::start();
+}
 
 #[cfg(not(windows))]
 pub fn observe(_idle_threshold_ms: u64) -> crate::segmenter::Observation {
@@ -15,6 +25,7 @@ pub fn observe(_idle_threshold_ms: u64) -> crate::segmenter::Observation {
     Observation {
         mono_us: 0,
         utc_ms: chrono::Utc::now().timestamp_millis(),
+        idle_us: 0,
         state: State::Unavailable(Unavailable::SessionUnknown),
     }
 }

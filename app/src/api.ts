@@ -1,11 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type CaptureState = "starting" | "present" | "locked" | "unknown";
+export type CaptureState = "starting" | "present" | "locked" | "displayOff" | "suspended" | "unknown";
 
 export interface LiveStatus {
   state: CaptureState;
   exe: string | null;
   active: boolean | null;
+  call: boolean | null;
   lastSampleUtcMs: number | null;
   storageError: string | null;
   dbPath: string;
@@ -19,6 +20,7 @@ export interface Segment {
   exe: string;
   title: string | null;
   active: boolean;
+  call: boolean;
 }
 
 export interface DayView {

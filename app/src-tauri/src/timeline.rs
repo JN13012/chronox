@@ -77,6 +77,7 @@ mod tests {
             exe: "Code.exe".into(),
             title: None,
             active,
+            call: false,
         }
     }
 

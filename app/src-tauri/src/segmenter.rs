@@ -6,7 +6,10 @@
 //! - lock, sleep, missed samples and clock jumps stop the measurement: the
 //!   open segment is closed at its last observation and nothing is estimated;
 //! - a new segment starts when the application, the title or the active flag
-//!   changes.
+//!   changes;
+//! - the idle threshold decides, it does not measure: when input stops long
+//!   enough, active time ends at the last input and the part of the threshold
+//!   already counted becomes inactive (decision 002).
 
 /// Largest gap between two samples still treated as continuous capture.
 pub const MAX_SAMPLE_GAP_US: u64 = 3_000_000;
@@ -20,13 +23,19 @@ pub struct Context {
     pub exe: String,
     /// Sanitized window title, `None` when title capture is off or empty.
     pub title: Option<String>,
-    /// Keyboard/mouse input within the idle threshold.
+    /// Keyboard/mouse input within the idle threshold, or a call in progress.
     pub active: bool,
+    /// Microphone or camera in use (video call): present without input.
+    pub call: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unavailable {
     Locked,
+    /// Screen off: modern standby or display timeout.
+    DisplayOff,
+    /// System suspend announced by Windows.
+    Suspended,
     /// The session state could not be read: an error, never a guess.
     SessionUnknown,
 }
@@ -43,6 +52,8 @@ pub struct Observation {
     pub mono_us: u64,
     /// Wall clock, UTC milliseconds since the Unix epoch.
     pub utc_ms: i64,
+    /// Time since the last keyboard/mouse input, microseconds.
+    pub idle_us: u64,
     pub state: State,
 }
 
@@ -85,18 +96,31 @@ impl Segmenter {
         let ctx = match &obs.state {
             State::Present(ctx) => ctx,
             State::Unavailable(_) => {
-                // Lock or unreadable session: stop at the last observation.
+                // Lock, screen off, suspend or unreadable session: stop at
+                // the last observation.
                 self.close_into(&mut changes);
                 return changes;
             }
         };
 
+        // Idle time already counted as active, moved to the new segment.
+        let mut moved_us = 0;
         match (delta_us, self.current.as_mut()) {
             (Some(delta), Some(seg)) => {
                 // The elapsed interval belongs to the context seen at its start.
                 seg.duration_us += delta;
                 seg.end_utc_ms = obs.utc_ms;
                 if seg.context != *ctx {
+                    let input_stopped = seg.context.active && !seg.context.call && !ctx.active;
+                    if input_stopped {
+                        // Active time ends at the last input. Only the open
+                        // segment is trimmed: earlier segments of the idle
+                        // window (rare: no input means no window change)
+                        // keep their time.
+                        moved_us = obs.idle_us.min(seg.duration_us);
+                        seg.duration_us -= moved_us;
+                        seg.end_utc_ms = (obs.utc_ms - (moved_us / 1000) as i64).max(seg.start_utc_ms);
+                    }
                     self.close_into(&mut changes);
                 }
             }
@@ -105,10 +129,11 @@ impl Segmenter {
         }
 
         if self.current.is_none() {
+            let start = obs.utc_ms - (moved_us / 1000) as i64;
             let seg = Segment {
-                start_utc_ms: obs.utc_ms,
+                start_utc_ms: start,
                 end_utc_ms: obs.utc_ms,
-                duration_us: 0,
+                duration_us: moved_us,
                 context: ctx.clone(),
             };
             changes.push(Change::Opened(seg.clone()));
@@ -157,6 +182,7 @@ mod tests {
             exe: exe.into(),
             title: Some(title.into()),
             active,
+            call: false,
         })
     }
 
@@ -164,7 +190,15 @@ mod tests {
         Observation {
             mono_us: 10 * S + sec * S,
             utc_ms: T0_MS + (sec * 1000) as i64,
+            idle_us: 0,
             state,
+        }
+    }
+
+    fn obs_idle(sec: u64, idle_sec: u64, state: State) -> Observation {
+        Observation {
+            idle_us: idle_sec * S,
+            ..obs(sec, state)
         }
     }
 
@@ -212,6 +246,61 @@ mod tests {
         let changes = run(&mut seg, 6, 8, ctx("Code.exe", "a.rs", false));
         assert_eq!(closed(&changes).len(), 1);
         assert!(!seg.current().unwrap().context.active);
+    }
+
+    #[test]
+    fn idle_threshold_is_moved_out_of_active_time() {
+        // Input stops at 100 s; the 300 s threshold is reached at 400 s.
+        let mut seg = Segmenter::new();
+        run(&mut seg, 0, 399, ctx("Code.exe", "a.rs", true));
+        let changes = seg.observe(&obs_idle(400, 300, ctx("Code.exe", "a.rs", false)));
+        let done = closed(&changes);
+        assert_eq!(done[0].duration_us, 100 * S, "active ends at the last input");
+        assert_eq!(done[0].end_utc_ms - done[0].start_utc_ms, 100_000);
+        let idle = seg.current().unwrap();
+        assert!(!idle.context.active);
+        assert_eq!(idle.duration_us, 300 * S);
+        assert_eq!(idle.start_utc_ms, done[0].end_utc_ms, "no gap, no overlap");
+        run(&mut seg, 401, 410, ctx("Code.exe", "a.rs", false));
+        assert_eq!(seg.current().unwrap().duration_us, 310 * S);
+    }
+
+    #[test]
+    fn idle_trim_never_exceeds_the_open_segment() {
+        // The window changed by itself during the idle window.
+        let mut seg = Segmenter::new();
+        run(&mut seg, 0, 380, ctx("Code.exe", "a.rs", true));
+        run(&mut seg, 381, 399, ctx("Code.exe", "b.rs", true));
+        let changes = seg.observe(&obs_idle(400, 300, ctx("Code.exe", "b.rs", false)));
+        let done = closed(&changes);
+        assert_eq!(done[0].duration_us, 0);
+        assert_eq!(seg.current().unwrap().duration_us, 19 * S);
+    }
+
+    #[test]
+    fn call_time_is_not_trimmed() {
+        let mut seg = Segmenter::new();
+        let call = State::Present(Context {
+            exe: "Teams.exe".into(),
+            title: None,
+            active: true,
+            call: true,
+        });
+        run(&mut seg, 0, 1800, call);
+        let changes = seg.observe(&obs_idle(1801, 1700, ctx("Teams.exe", "", false)));
+        assert_eq!(closed(&changes)[0].duration_us, 1801 * S);
+        assert_eq!(seg.current().unwrap().duration_us, 0);
+    }
+
+    #[test]
+    fn display_off_and_suspend_stop_immediately() {
+        for reason in [Unavailable::DisplayOff, Unavailable::Suspended] {
+            let mut seg = Segmenter::new();
+            run(&mut seg, 0, 10, ctx("Code.exe", "a.rs", false));
+            let changes = run(&mut seg, 11, 20, State::Unavailable(reason));
+            assert_eq!(closed(&changes)[0].duration_us, 10 * S);
+            assert!(seg.current().is_none());
+        }
     }
 
     #[test]

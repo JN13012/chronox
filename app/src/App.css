@@ -63,6 +63,8 @@ h2 {
 }
 
 .pill-locked,
+.pill-displayOff,
+.pill-suspended,
 .pill-unknown {
   background: #fde8d0;
   color: #7a3d00;

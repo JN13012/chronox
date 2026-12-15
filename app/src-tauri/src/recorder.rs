@@ -90,6 +90,7 @@ mod tests {
         Observation {
             mono_us: sec * S,
             utc_ms: 1_000_000 + (sec * 1000) as i64,
+            idle_us: 0,
             state,
         }
     }
@@ -99,6 +100,7 @@ mod tests {
             exe: "Code.exe".into(),
             title: Some(title.into()),
             active: true,
+            call: false,
         })
     }
 

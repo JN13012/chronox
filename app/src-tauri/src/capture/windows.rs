@@ -24,22 +24,56 @@ use crate::segmenter::{Context, Observation, State, Unavailable};
 const WTS_SESSIONSTATE_LOCK: i32 = 0;
 const WTS_SESSIONSTATE_UNLOCK: i32 = 1;
 
+/// Seconds between two reads of the microphone/camera state.
+const CALL_CHECK_EVERY: u32 = 2;
+
+thread_local! {
+    static CALL_CACHE: std::cell::Cell<(u32, bool)> = const { std::cell::Cell::new((0, false)) };
+}
+
 pub fn observe(idle_threshold_ms: u64) -> Observation {
     let mono_us = unbiased_time_us();
     let utc_ms = chrono::Utc::now().timestamp_millis();
-    let state = match session_locked() {
-        Some(true) => State::Unavailable(Unavailable::Locked),
-        None => State::Unavailable(Unavailable::SessionUnknown),
-        Some(false) => {
-            let (exe, title) = foreground();
-            State::Present(Context {
-                exe,
-                title,
-                active: idle_ms() < idle_threshold_ms,
-            })
+    let idle = idle_ms();
+    let state = if super::power::suspended() {
+        State::Unavailable(Unavailable::Suspended)
+    } else if super::power::display_off() {
+        State::Unavailable(Unavailable::DisplayOff)
+    } else {
+        match session_locked() {
+            Some(true) => State::Unavailable(Unavailable::Locked),
+            None => State::Unavailable(Unavailable::SessionUnknown),
+            Some(false) => {
+                let (exe, title) = foreground();
+                let call = call_in_progress();
+                State::Present(Context {
+                    exe,
+                    title,
+                    active: call || idle < idle_threshold_ms,
+                    call,
+                })
+            }
         }
     };
-    Observation { mono_us, utc_ms, state }
+    Observation {
+        mono_us,
+        utc_ms,
+        idle_us: idle.saturating_mul(1000),
+        state,
+    }
+}
+
+fn call_in_progress() -> bool {
+    CALL_CACHE.with(|cache| {
+        let (age, value) = cache.get();
+        if age > 0 && age < CALL_CHECK_EVERY {
+            cache.set((age + 1, value));
+            return value;
+        }
+        let value = super::devices::call_in_progress();
+        cache.set((1, value));
+        value
+    })
 }
 
 /// Awake time (sleep excluded) in microseconds.

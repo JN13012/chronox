@@ -34,8 +34,11 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 
 ## 3. Transitions [v0]
 
-- Verrouillage, veille et arrêt de Chronox **arrêtent** la mesure
-  immédiatement. Le temps hors exécution n'est jamais compté.
+- Verrouillage, veille (classique ou **veille moderne**), **écran éteint** et
+  arrêt de Chronox **arrêtent** la mesure immédiatement, à la notification de
+  Windows, sans attendre que les applications soient suspendues
+  ([décision 002](../decisions/002-temps-hors-clavier.md)). Le temps hors
+  exécution n'est jamais compté.
 - La reprise ou le déverrouillage relancent la mesure ; la reprise seule n'est
   pas une interaction clavier/souris.
 - Les notifications répétées ne créent pas de double départ ni de durée en plus.
@@ -46,8 +49,12 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 
 - Seuil par défaut : **5 minutes** ; choix 1, 5, 10, 15, 30 minutes ;
   désactivable (le temps actif suit alors la session, mode affiché).
-- Fin d'activité = dernière entrée + seuil. Un retard de lecture n'allonge pas
-  cette échéance.
+- Le seuil sert à **décider** qu'il y a absence, pas à la mesurer : une fois le
+  seuil atteint, le temps actif s'arrête **à la dernière entrée** et la partie
+  déjà comptée est reclassée en inactif (décision 002 ; en v0 : dernière
+  entrée + seuil). Un retard de lecture n'allonge pas cette échéance.
+- Micro ou caméra en cours d'utilisation (visio, appel) = **présence** : le
+  seuil ne s'applique pas. Seul l'état « utilisé / non utilisé » est lu.
 - Après une inactivité, la reprise commence à l'entrée observée ; aucun temps
   passé n'est ajouté.
 - Un changement de réglage s'applique pour la suite, sans réécrire le passé.
@@ -107,7 +114,31 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 - Toutes les données restent sur le PC. Rien n'est envoyé sans validation
   explicite de l'utilisateur.
 
-## 9. Attribution (nouveau)
+## 9. Temps hors clavier (nouveau, décision 002)
+
+Chronox repère, suggère ; l'utilisateur confirme. Il ne devine jamais seul.
+
+| Situation | Signal local lu | Jamais lu |
+|---|---|---|
+| Visio, appel sur l'ordinateur | Micro ou caméra utilisés, et par quelle application | Son, image, participants |
+| Rendez-vous planifié | Agenda Outlook/Google si connecté : heure et titre | Contenu des invitations |
+| Lecture à l'écran | Application de lecture au premier plan (seuil plus long, réglable) | Texte lu |
+| Vidéo, présentation | Application qui maintient l'écran allumé | Contenu |
+| Appel téléphonique, papier, réunion physique | Aucun | — |
+
+- Toute absence qui n'est pas une présence devient un **bloc « Absence »**
+  (début = dernière entrée, fin = retour), affiché comme un seul bloc.
+- Classement : notification discrète au retour après plus de 10 minutes
+  (Pause, Réunion, Appel, Lecture, projet), ou à la validation du soir avec
+  une suggestion (agenda, signal micro). Règles réutilisables possibles.
+- Comptage : réunion, appel, lecture et travail hors ordinateur sont du temps
+  de travail **déclaré** (ou suggéré puis confirmé), jamais mélangé au temps
+  mesuré ; une pause reste visible pour la personne seule ; le non classé
+  reste « non classé ».
+- Les pauses ne sont jamais partagées individuellement ; seul le validé
+  remonte en offre Team.
+
+## 10. Attribution (nouveau)
 
 - Un segment est attribué à **au plus un** projet/tâche : pas de double
   comptage. Le non-attribué est un état normal, affiché.
@@ -118,7 +149,7 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 - Le travail hors ordinateur se saisit manuellement et reste marqué comme
   déclaré.
 
-## 10. Valeurs et détails Windows [v0]
+## 11. Valeurs et détails Windows [v0]
 
 Valeurs éprouvées en v0, à reprendre telles quelles sauf décision contraire.
 
@@ -130,6 +161,8 @@ Valeurs éprouvées en v0, à reprendre telles quelles sauf décision contraire.
 | Correction de l'heure | Résidu UTC accumulé > **50 ms** → nouvelle époque ; `WM_TIMECHANGE` déclenche une observation |
 | Verrouillage | Notifications de session (`WTSRegisterSessionNotification`) ; état initial lu au démarrage (`WTSQuerySessionInformation`) |
 | Veille | `WM_POWERBROADCAST` : `PBT_APMSUSPEND` arrête ; `PBT_APMRESUME*` relance et relit l'état de session |
+| Écran et veille moderne | `RegisterPowerSettingNotification(GUID_CONSOLE_DISPLAY_STATE)` : écran éteint (0) arrête, allumé (1) ou atténué (2) relance |
+| Micro / caméra | `HKCU\\...\\CapabilityAccessManager\\ConsentStore\\{microphone,webcam}` : `LastUsedTimeStop = 0` = en cours d'utilisation |
 | Dernière entrée | `GetLastInputInfo` (DWORD en millisecondes) + `GetTickCount64`. Le DWORD est étendu en 64 bits par rapport à l'uptime ; valeur inchangée = aucune nouvelle entrée (même après un tour du compteur) ; régression, valeur future ou incohérente = rejetée et mise en quarantaine jusqu'à une valeur différente et valide |
 | Uptime et veille | L'uptime compte la veille, pas le compteur d'éveil : divergence > **150 ms** → intervalle exclu, activité bloquée jusqu'à reprise/déverrouillage explicite |
 | Limites de l'API | Seule la session Windows courante ; l'horodatage peut régresser (ex. `SendInput`) ; ne prouve pas l'origine physique d'une entrée |

@@ -31,10 +31,11 @@ const SAMPLE_PERIOD: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LiveStatus {
-    /// "starting", "present", "locked" or "unknown".
+    /// "starting", "present", "locked", "displayOff", "suspended" or "unknown".
     state: String,
     exe: Option<String>,
     active: Option<bool>,
+    call: Option<bool>,
     last_sample_utc_ms: Option<i64>,
     storage_error: Option<String>,
     db_path: String,
@@ -84,15 +85,19 @@ fn spawn_capture(core: Arc<Core>) {
                             status.state = "present".into();
                             status.exe = Some(ctx.exe);
                             status.active = Some(ctx.active);
+                            status.call = Some(ctx.call);
                         }
                         State::Unavailable(reason) => {
                             status.state = match reason {
                                 Unavailable::Locked => "locked",
+                                Unavailable::DisplayOff => "displayOff",
+                                Unavailable::Suspended => "suspended",
                                 Unavailable::SessionUnknown => "unknown",
                             }
                             .into();
                             status.exe = None;
                             status.active = None;
+                            status.call = None;
                         }
                     }
                 }
@@ -185,6 +190,7 @@ pub fn run() {
                 stopping: AtomicBool::new(false),
             });
             app.manage(core.clone());
+            capture::start();
             spawn_capture(core);
             build_tray(app.handle())?;
             Ok(())

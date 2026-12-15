@@ -9,6 +9,8 @@ const STATE_LABEL: Record<LiveStatus["state"], string> = {
   starting: "Démarrage…",
   present: "Capture en cours",
   locked: "Session verrouillée : mesure arrêtée",
+  displayOff: "Écran éteint : mesure arrêtée",
+  suspended: "Veille : mesure arrêtée",
   unknown: "État de session illisible : mesure arrêtée",
 };
 
@@ -71,7 +73,8 @@ export default function App() {
         {status && (
           <span className={`pill pill-${status.state}`} title={status.dbPath}>
             {STATE_LABEL[status.state]}
-            {status.state === "present" && status.active === false && " (inactif)"}
+            {status.state === "present" && status.call && " (appel en cours)"}
+            {status.state === "present" && !status.call && status.active === false && " (inactif)"}
           </span>
         )}
       </header>
@@ -151,7 +154,7 @@ export default function App() {
                       <span className="dur">{formatDuration(seg.durationUs)}</span>
                       <span className="app-name">{appLabel(seg.exe)}</span>
                       <span className="title">{seg.title ?? ""}</span>
-                      {!seg.active && <span className="tag">inactif</span>}
+                      {seg.call ? <span className="tag">appel</span> : !seg.active && <span className="tag">inactif</span>}
                     </li>
                   ))}
                 </ol>

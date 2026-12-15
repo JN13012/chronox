@@ -9,7 +9,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 1;
+pub const SCHEMA_VERSION: i32 = 2;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -49,6 +49,7 @@ pub struct StoredSegment {
     pub exe: String,
     pub title: Option<String>,
     pub active: bool,
+    pub call: bool,
 }
 
 pub struct Storage {
@@ -74,10 +75,13 @@ impl Storage {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
 
         let version: i32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-        match version {
-            0 => {
-                let tx = conn.unchecked_transaction()?;
-                tx.execute_batch(
+        if !(0..=SCHEMA_VERSION).contains(&version) {
+            return Err(StorageError::UnknownSchema(version));
+        }
+        // Each migration runs in its own transaction, in order.
+        if version < 1 {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
                     "CREATE TABLE segments (
                          id INTEGER PRIMARY KEY,
                          start_utc_ms INTEGER NOT NULL,
@@ -91,19 +95,25 @@ impl Storage {
                      CREATE INDEX segments_by_start ON segments (start_utc_ms);
                      CREATE INDEX segments_by_end ON segments (end_utc_ms);
                      PRAGMA user_version = 1;",
-                )?;
-                tx.commit()?;
-            }
-            SCHEMA_VERSION => {}
-            other => return Err(StorageError::UnknownSchema(other)),
+            )?;
+            tx.commit()?;
+        }
+        if version < 2 {
+            // Decision 002: presence through a call (microphone or camera).
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE segments ADD COLUMN call INTEGER NOT NULL DEFAULT 0 CHECK (call IN (0, 1));
+                 PRAGMA user_version = 2;",
+            )?;
+            tx.commit()?;
         }
         Ok(Self { conn })
     }
 
     pub fn insert(&self, seg: &Segment) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active, call)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 seg.start_utc_ms,
                 seg.end_utc_ms,
@@ -111,6 +121,7 @@ impl Storage {
                 seg.context.exe,
                 seg.context.title,
                 seg.context.active,
+                seg.context.call,
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -118,10 +129,11 @@ impl Storage {
 
     /// Checkpoint: updates the end and duration of a segment. Idempotent, so a
     /// failed write can be retried without creating duplicates.
+    /// Also rewrites the start: the idle rule can move a segment's bounds.
     pub fn update_end(&self, id: i64, seg: &Segment) -> Result<()> {
         self.conn.execute(
-            "UPDATE segments SET end_utc_ms = ?2, duration_us = ?3 WHERE id = ?1",
-            params![id, seg.end_utc_ms, seg.duration_us as i64],
+            "UPDATE segments SET start_utc_ms = ?2, end_utc_ms = ?3, duration_us = ?4 WHERE id = ?1",
+            params![id, seg.start_utc_ms, seg.end_utc_ms, seg.duration_us as i64],
         )?;
         Ok(())
     }
@@ -129,7 +141,7 @@ impl Storage {
     /// Segments overlapping `[from_utc_ms, to_utc_ms)`, oldest first.
     pub fn segments_between(&self, from_utc_ms: i64, to_utc_ms: i64) -> Result<Vec<StoredSegment>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active
+            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call
              FROM segments
              WHERE start_utc_ms < ?2 AND end_utc_ms >= ?1
              ORDER BY start_utc_ms, id",
@@ -143,6 +155,7 @@ impl Storage {
                 exe: r.get(4)?,
                 title: r.get(5)?,
                 active: r.get(6)?,
+                call: r.get(7)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -163,6 +176,7 @@ impl StoredSegment {
             exe: self.exe.clone(),
             title: self.title.clone(),
             active: self.active,
+            call: self.call,
         }
     }
 }
@@ -180,6 +194,7 @@ mod tests {
                 exe: "Code.exe".into(),
                 title: Some("main.rs".into()),
                 active,
+                call: false,
             },
         }
     }
@@ -228,6 +243,34 @@ mod tests {
             db.conn.pragma_update(None, "user_version", 99).unwrap();
         }
         assert!(matches!(Storage::open(&path), Err(StorageError::UnknownSchema(99))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_1_database_is_migrated_keeping_rows() {
+        let dir = std::env::temp_dir().join(format!("chronox-mig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("v1.db");
+        let _ = std::fs::remove_file(&path);
+        {
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE segments (
+                     id INTEGER PRIMARY KEY, start_utc_ms INTEGER NOT NULL,
+                     end_utc_ms INTEGER NOT NULL, duration_us INTEGER NOT NULL,
+                     exe TEXT NOT NULL, title TEXT, active INTEGER NOT NULL);
+                 INSERT INTO segments VALUES (1, 0, 10, 10000, 'Code.exe', NULL, 1);
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let db = Storage::open(&path).unwrap();
+        let rows = db.segments_between(0, 100).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert!(!rows[0].call);
+        let version: i32 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        drop(db);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
