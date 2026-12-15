@@ -1,0 +1,1 @@
+PASS: strict TypeScript model.ts and preferences.ts
