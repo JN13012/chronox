@@ -78,6 +78,7 @@ mod tests {
             title: None,
             active,
             call: false,
+            private: false,
         }
     }
 

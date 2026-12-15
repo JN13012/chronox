@@ -35,3 +35,9 @@ export function appLabel(exe: string): string {
   if (!exe) return "Aucune fenêtre";
   return exe.replace(/\.exe$/i, "");
 }
+
+export const PRIVATE_LABEL = "Temps privé";
+
+export function formatHourMinute(utcMs: number): string {
+  return new Date(utcMs).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+}

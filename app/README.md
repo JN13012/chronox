@@ -15,6 +15,9 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 - Icône dans la barre : clic = ouvrir ; menu « Quitter Chronox ». Fermer la
   fenêtre la **détruit** (WebView libérée) ; la capture continue.
 - Une seule instance.
+- Applications exclues et mode privé (15 min, 1 h, jusqu'à demain ; menu de
+  l'icône ou fenêtre) : temps compté comme « Temps privé », sans application
+  ni titre.
 - Option « Lancer au démarrage de Windows », désactivée par défaut : entrée
   de démarrage de l'utilisateur (`HKCU\...\Run`, visible dans Paramètres →
   Applications → Démarrage), lancée avec `--autostart` pour démarrer dans la
@@ -24,7 +27,7 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 
 Pas encore : notifications de session/veille (lecture de l'état chaque
 seconde à la place), époques d'horloge, quarantaine de la dernière entrée,
-exclusions, mode privé, import v0. Voir l'étape 2 de la
+exclusion de titres, import v0. Voir l'étape 2 de la
 [roadmap](../docs/product/ROADMAP.md).
 
 ## Code

@@ -9,7 +9,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 2;
+pub const SCHEMA_VERSION: i32 = 3;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -50,6 +50,7 @@ pub struct StoredSegment {
     pub title: Option<String>,
     pub active: bool,
     pub call: bool,
+    pub private: bool,
 }
 
 pub struct Storage {
@@ -107,13 +108,24 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 3 {
+            // Exclusions and private mode: private time without context, and
+            // the user's settings.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE segments ADD COLUMN private INTEGER NOT NULL DEFAULT 0 CHECK (private IN (0, 1));
+                 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 PRAGMA user_version = 3;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
     pub fn insert(&self, seg: &Segment) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active, call)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 seg.start_utc_ms,
                 seg.end_utc_ms,
@@ -122,6 +134,7 @@ impl Storage {
                 seg.context.title,
                 seg.context.active,
                 seg.context.call,
+                seg.context.private,
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -141,7 +154,7 @@ impl Storage {
     /// Segments overlapping `[from_utc_ms, to_utc_ms)`, oldest first.
     pub fn segments_between(&self, from_utc_ms: i64, to_utc_ms: i64) -> Result<Vec<StoredSegment>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call
+            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private
              FROM segments
              WHERE start_utc_ms < ?2 AND end_utc_ms >= ?1
              ORDER BY start_utc_ms, id",
@@ -156,9 +169,32 @@ impl Storage {
                 title: r.get(5)?,
                 active: r.get(6)?,
                 call: r.get(7)?,
+                private: r.get(8)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        let mut stmt = self.conn.prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
+        let mut rows = stmt.query(params![key])?;
+        Ok(match rows.next()? {
+            Some(row) => Some(row.get(0)?),
+            None => None,
+        })
+    }
+
+    /// Stores a setting; `None` removes it.
+    pub fn set_setting(&self, key: &str, value: Option<&str>) -> Result<()> {
+        match value {
+            Some(v) => self.conn.execute(
+                "INSERT INTO settings (key, value) VALUES (?1, ?2)
+                 ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+                params![key, v],
+            )?,
+            None => self.conn.execute("DELETE FROM settings WHERE key = ?1", params![key])?,
+        };
+        Ok(())
     }
 
     #[cfg(test)]
@@ -177,6 +213,7 @@ impl StoredSegment {
             title: self.title.clone(),
             active: self.active,
             call: self.call,
+            private: self.private,
         }
     }
 }
@@ -195,6 +232,7 @@ mod tests {
                 title: Some("main.rs".into()),
                 active,
                 call: false,
+                private: false,
             },
         }
     }
@@ -213,6 +251,17 @@ mod tests {
         assert_eq!(rows[0].end_utc_ms, 61_000);
         assert_eq!(rows[0].duration_us, 60_000_000);
         assert_eq!(rows[0].context(), s.context);
+    }
+
+    #[test]
+    fn settings_are_stored_replaced_and_removed() {
+        let db = Storage::open_in_memory().unwrap();
+        assert_eq!(db.setting("excluded_apps").unwrap(), None);
+        db.set_setting("excluded_apps", Some("[\"a.exe\"]")).unwrap();
+        db.set_setting("excluded_apps", Some("[]")).unwrap();
+        assert_eq!(db.setting("excluded_apps").unwrap().as_deref(), Some("[]"));
+        db.set_setting("excluded_apps", None).unwrap();
+        assert_eq!(db.setting("excluded_apps").unwrap(), None);
     }
 
     #[test]
@@ -268,6 +317,8 @@ mod tests {
         let rows = db.segments_between(0, 100).unwrap();
         assert_eq!(rows.len(), 1);
         assert!(!rows[0].call);
+        assert!(!rows[0].private);
+        db.set_setting("k", Some("v")).unwrap();
         let version: i32 = db.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
         assert_eq!(version, SCHEMA_VERSION);
         drop(db);

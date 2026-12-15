@@ -1,7 +1,122 @@
 //! Privacy filters applied before anything is stored.
 //!
 //! Full URLs are never recorded: any URL found in a window title is reduced
-//! to its host.
+//! to its host. Excluded applications and private mode are decided here,
+//! before the segmenter: their time is kept, their context never stored.
+
+use chrono::{DateTime, Days, Local};
+use serde::Serialize;
+
+use crate::segmenter::{Context, State};
+use crate::storage::{self, Storage};
+use crate::timeline;
+
+const EXCLUDED_APPS_KEY: &str = "excluded_apps";
+const PAUSED_UNTIL_KEY: &str = "paused_until_utc_ms";
+
+/// The user's privacy choices, as stored and shown to the interface.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PrivacySettings {
+    /// Normalized executable names: lower case, ".exe" optional.
+    pub excluded_apps: Vec<String>,
+    /// Private mode until this UTC time; past values mean no pause.
+    pub paused_until_utc_ms: Option<i64>,
+}
+
+/// Normalizes a user-entered application name; `None` if nothing is left.
+pub fn normalize_app(name: &str) -> Option<String> {
+    let name = name.trim().rsplit(['\\', '/']).next().unwrap_or("").trim();
+    (!name.is_empty()).then(|| name.to_lowercase())
+}
+
+impl PrivacySettings {
+    pub fn load(db: &Storage) -> storage::Result<Self> {
+        let excluded_apps = db
+            .setting(EXCLUDED_APPS_KEY)?
+            .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
+            .unwrap_or_default();
+        let paused_until_utc_ms = db.setting(PAUSED_UNTIL_KEY)?.and_then(|v| v.parse().ok());
+        Ok(Self { excluded_apps, paused_until_utc_ms })
+    }
+
+    pub fn save(&self, db: &Storage) -> storage::Result<()> {
+        let apps = serde_json::to_string(&self.excluded_apps).unwrap_or_else(|_| "[]".into());
+        db.set_setting(EXCLUDED_APPS_KEY, Some(&apps))?;
+        let until = self.paused_until_utc_ms.map(|t| t.to_string());
+        db.set_setting(PAUSED_UNTIL_KEY, until.as_deref())
+    }
+
+    /// Replaces the exclusion list: normalized, sorted, without duplicates.
+    pub fn set_excluded_apps(&mut self, apps: &[String]) {
+        let mut list: Vec<String> = apps.iter().filter_map(|a| normalize_app(a)).collect();
+        list.sort();
+        list.dedup();
+        self.excluded_apps = list;
+    }
+
+    pub fn is_paused(&self, now_utc_ms: i64) -> bool {
+        self.paused_until_utc_ms.is_some_and(|until| now_utc_ms < until)
+    }
+
+    /// Case-insensitive; "chrome" also matches "chrome.exe".
+    pub fn is_excluded(&self, exe: &str) -> bool {
+        let exe = exe.to_lowercase();
+        let base = exe.strip_suffix(".exe").unwrap_or(&exe);
+        !exe.is_empty()
+            && self
+                .excluded_apps
+                .iter()
+                .any(|e| *e == exe || e == base || e.strip_suffix(".exe") == Some(base))
+    }
+
+    /// Replaces the context of a private moment: activity kept, application
+    /// and title dropped.
+    pub fn apply(&self, state: State, now_utc_ms: i64) -> State {
+        match state {
+            State::Present(ctx) if self.is_paused(now_utc_ms) || self.is_excluded(&ctx.exe) => {
+                State::Present(Context {
+                    exe: String::new(),
+                    title: None,
+                    active: ctx.active,
+                    call: ctx.call,
+                    private: true,
+                })
+            }
+            other => other,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PauseChoice {
+    Minutes(i64),
+    /// Until the start of the next local day.
+    Tomorrow,
+}
+
+impl PauseChoice {
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "15m" => Some(Self::Minutes(15)),
+            "1h" => Some(Self::Minutes(60)),
+            "tomorrow" => Some(Self::Tomorrow),
+            _ => None,
+        }
+    }
+
+    pub fn until_utc_ms(self, now: DateTime<Local>) -> i64 {
+        match self {
+            Self::Minutes(m) => now.timestamp_millis() + m * 60_000,
+            Self::Tomorrow => now
+                .date_naive()
+                .checked_add_days(Days::new(1))
+                .and_then(timeline::local_day_bounds)
+                .map(|(start, _)| start)
+                .unwrap_or(now.timestamp_millis() + 24 * 3_600_000),
+        }
+    }
+}
 
 /// Longest title kept, in characters.
 pub const MAX_TITLE_CHARS: usize = 300;
@@ -36,6 +151,68 @@ fn reduce_url(word: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::segmenter::Unavailable;
+
+    fn present(exe: &str) -> State {
+        State::Present(Context {
+            exe: exe.into(),
+            title: Some("secret".into()),
+            active: true,
+            call: false,
+            private: false,
+        })
+    }
+
+    #[test]
+    fn excluded_app_keeps_time_but_drops_context() {
+        let mut p = PrivacySettings::default();
+        p.set_excluded_apps(&["  KeePass ".into(), "C:\\Apps\\Bank.exe".into(), "".into()]);
+        assert_eq!(p.excluded_apps, vec!["bank.exe", "keepass"]);
+        assert!(p.is_excluded("KeePass.exe"));
+        assert!(p.is_excluded("bank.exe"));
+        assert!(p.is_excluded("BANK"));
+        assert!(!p.is_excluded("Code.exe"));
+        assert!(!p.is_excluded(""));
+        match p.apply(present("KeePass.exe"), 0) {
+            State::Present(c) => {
+                assert!(c.private && c.active && c.exe.is_empty() && c.title.is_none());
+            }
+            s => panic!("{s:?}"),
+        }
+        assert_eq!(p.apply(present("Code.exe"), 0), present("Code.exe"));
+    }
+
+    #[test]
+    fn pause_applies_until_its_end_only() {
+        let p = PrivacySettings { excluded_apps: vec![], paused_until_utc_ms: Some(1_000) };
+        assert!(matches!(p.apply(present("Code.exe"), 999), State::Present(Context { private: true, .. })));
+        assert_eq!(p.apply(present("Code.exe"), 1_000), present("Code.exe"));
+        let locked = State::Unavailable(Unavailable::Locked);
+        assert_eq!(p.apply(locked.clone(), 0), locked);
+    }
+
+    #[test]
+    fn pause_choices() {
+        use chrono::TimeZone;
+        let now = Local.with_ymd_and_hms(2026, 12, 15, 20, 0, 0).unwrap();
+        assert_eq!(PauseChoice::parse("15m").unwrap().until_utc_ms(now), now.timestamp_millis() + 900_000);
+        let tomorrow = Local.with_ymd_and_hms(2026, 12, 16, 0, 0, 0).unwrap();
+        assert_eq!(PauseChoice::Tomorrow.until_utc_ms(now), tomorrow.timestamp_millis());
+        assert_eq!(PauseChoice::parse("forever"), None);
+    }
+
+    #[test]
+    fn settings_round_trip() {
+        let db = Storage::open_in_memory().unwrap();
+        assert_eq!(PrivacySettings::load(&db).unwrap(), PrivacySettings::default());
+        let mut p = PrivacySettings { excluded_apps: vec![], paused_until_utc_ms: Some(42) };
+        p.set_excluded_apps(&["Bank.exe".into()]);
+        p.save(&db).unwrap();
+        assert_eq!(PrivacySettings::load(&db).unwrap(), p);
+        p.paused_until_utc_ms = None;
+        p.save(&db).unwrap();
+        assert_eq!(PrivacySettings::load(&db).unwrap(), p);
+    }
 
     #[test]
     fn plain_title_is_kept() {

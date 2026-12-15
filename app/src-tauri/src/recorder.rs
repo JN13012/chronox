@@ -101,6 +101,7 @@ mod tests {
             title: Some(title.into()),
             active: true,
             call: false,
+            private: false,
         })
     }
 

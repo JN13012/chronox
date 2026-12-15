@@ -1,6 +1,28 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { DayView, LiveStatus, Segment, getAutostart, getDay, getStatus, setAutostart } from "./api";
-import { appHue, appLabel, formatClock, formatDuration, localDay } from "./format";
+import {
+  DayView,
+  LiveStatus,
+  PauseChoice,
+  PrivacySettings,
+  Segment,
+  getAutostart,
+  getDay,
+  getPrivacy,
+  getStatus,
+  pauseCapture,
+  resumeCapture,
+  setAutostart,
+  setExcludedApps,
+} from "./api";
+import {
+  PRIVATE_LABEL,
+  appHue,
+  appLabel,
+  formatClock,
+  formatDuration,
+  formatHourMinute,
+  localDay,
+} from "./format";
 import "./App.css";
 
 const REFRESH_MS = 5000;
@@ -23,6 +45,15 @@ function clippedUs(seg: Segment, from: number, to: number): number {
   return overlap >= span ? seg.durationUs : (seg.durationUs * overlap) / span;
 }
 
+/** Label and colour of a segment: private time shows no application. */
+function segLabel(seg: Segment): string {
+  return seg.private ? PRIVATE_LABEL : appLabel(seg.exe);
+}
+
+function segColor(seg: Segment): string {
+  return seg.private ? "var(--private)" : `hsl(${appHue(seg.exe)} 55% 55%)`;
+}
+
 function shiftDay(day: string, delta: number): string {
   const [y, m, d] = day.split("-").map(Number);
   return localDay(new Date(y, m - 1, d + delta));
@@ -32,14 +63,16 @@ export default function App() {
   const [day, setDay] = useState(localDay());
   const [view, setView] = useState<DayView | null>(null);
   const [status, setStatus] = useState<LiveStatus | null>(null);
+  const [privacy, setPrivacy] = useState<PrivacySettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const isToday = day === localDay();
 
   const refresh = useCallback(async () => {
     try {
-      const [v, s] = await Promise.all([getDay(day), getStatus()]);
+      const [v, s, p] = await Promise.all([getDay(day), getStatus(), getPrivacy()]);
       setView(v);
       setStatus(s);
+      setPrivacy(p);
       setError(null);
     } catch (e) {
       setError(String(e));
@@ -55,16 +88,28 @@ export default function App() {
 
   const byApp = useMemo(() => {
     if (!view) return [];
-    const totals = new Map<string, { total: number; active: number }>();
+    // Private time is one row, never split by application.
+    const totals = new Map<string, { seg: Segment; total: number; active: number }>();
     for (const seg of view.segments) {
       const us = clippedUs(seg, view.dayStartUtcMs, view.dayEndUtcMs);
-      const t = totals.get(seg.exe) ?? { total: 0, active: 0 };
+      const key = seg.private ? "\u0000private" : seg.exe;
+      const t = totals.get(key) ?? { seg, total: 0, active: 0 };
       t.total += us;
       if (seg.active) t.active += us;
-      totals.set(seg.exe, t);
+      totals.set(key, t);
     }
     return [...totals.entries()].sort((a, b) => b[1].total - a[1].total);
   }, [view]);
+
+  const changePrivacy = async (action: () => Promise<PrivacySettings>) => {
+    try {
+      setPrivacy(await action());
+      setStatus(await getStatus());
+    } catch (e) {
+      setError(String(e));
+    }
+  };
+  const pausedUntil = status?.pausedUntilUtcMs ?? null;
 
   return (
     <main className="app">
@@ -72,7 +117,10 @@ export default function App() {
         <h1>Chronox</h1>
         {status && (
           <span className={`pill pill-${status.state}`} title={status.dbPath}>
-            {STATE_LABEL[status.state]}
+            {status.state === "present" && pausedUntil !== null
+              ? `Mode privé jusqu'à ${formatHourMinute(pausedUntil)}`
+              : STATE_LABEL[status.state]}
+            {status.state === "present" && pausedUntil === null && status.private && " (application exclue)"}
             {status.state === "present" && status.call && " (appel en cours)"}
             {status.state === "present" && !status.call && status.active === false && " (inactif)"}
           </span>
@@ -84,6 +132,14 @@ export default function App() {
         <p className="alert">Écriture impossible dans la base : {status.storageError}</p>
       )}
       {error && <p className="alert">{error}</p>}
+
+      <PrivacyPanel
+        privacy={privacy}
+        pausedUntil={pausedUntil}
+        onPause={(c) => changePrivacy(() => pauseCapture(c))}
+        onResume={() => changePrivacy(resumeCapture)}
+        onExclusions={(apps) => changePrivacy(() => setExcludedApps(apps))}
+      />
 
       <nav className="day-nav">
         <button onClick={() => setDay(shiftDay(day, -1))} aria-label="Jour précédent">
@@ -127,17 +183,29 @@ export default function App() {
                       <th>Application</th>
                       <th className="num">Session</th>
                       <th className="num">Actif</th>
+                      <th />
                     </tr>
                   </thead>
                   <tbody>
-                    {byApp.map(([exe, t]) => (
-                      <tr key={exe}>
+                    {byApp.map(([key, t]) => (
+                      <tr key={key}>
                         <td>
-                          <span className="swatch" style={{ background: `hsl(${appHue(exe)} 55% 55%)` }} />
-                          {appLabel(exe)}
+                          <span className="swatch" style={{ background: segColor(t.seg) }} />
+                          {segLabel(t.seg)}
                         </td>
                         <td className="num">{formatDuration(t.total)}</td>
                         <td className="num">{formatDuration(t.active)}</td>
+                        <td className="num">
+                          {!t.seg.private && t.seg.exe && privacy && (
+                            <button
+                              className="link"
+                              title="Ne plus enregistrer cette application (le temps reste compté comme privé)"
+                              onClick={() => changePrivacy(() => setExcludedApps([...privacy.excludedApps, t.seg.exe]))}
+                            >
+                              Exclure
+                            </button>
+                          )}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -153,7 +221,7 @@ export default function App() {
                         {formatClock(seg.startUtcMs)} – {formatClock(seg.endUtcMs)}
                       </span>
                       <span className="dur">{formatDuration(seg.durationUs)}</span>
-                      <span className="app-name">{appLabel(seg.exe)}</span>
+                      <span className="app-name">{segLabel(seg)}</span>
                       <span className="title">{seg.title ?? ""}</span>
                       {seg.call ? <span className="tag">appel</span> : !seg.active && <span className="tag">inactif</span>}
                     </li>
@@ -165,6 +233,73 @@ export default function App() {
         </>
       )}
     </main>
+  );
+}
+
+const PAUSES: [PauseChoice, string][] = [
+  ["15m", "15 min"],
+  ["1h", "1 h"],
+  ["tomorrow", "Jusqu'à demain"],
+];
+
+function PrivacyPanel(props: {
+  privacy: PrivacySettings | null;
+  pausedUntil: number | null;
+  onPause: (c: PauseChoice) => void;
+  onResume: () => void;
+  onExclusions: (apps: string[]) => void;
+}) {
+  const { privacy, pausedUntil, onPause, onResume, onExclusions } = props;
+  const [draft, setDraft] = useState("");
+  if (!privacy) return null;
+  const add = () => {
+    if (!draft.trim()) return;
+    onExclusions([...privacy.excludedApps, draft]);
+    setDraft("");
+  };
+  return (
+    <section className="privacy">
+      <div className="privacy-row">
+        <span className="label">Mode privé</span>
+        {pausedUntil !== null ? (
+          <>
+            <span>Actif jusqu'à {formatHourMinute(pausedUntil)}</span>
+            <button onClick={onResume}>Reprendre</button>
+          </>
+        ) : (
+          PAUSES.map(([c, label]) => (
+            <button key={c} onClick={() => onPause(c)}>
+              {label}
+            </button>
+          ))
+        )}
+        <span className="hint">Le temps reste compté, sans application ni titre.</span>
+      </div>
+      <div className="privacy-row">
+        <span className="label">Applications exclues</span>
+        {privacy.excludedApps.length === 0 && <span className="hint">Aucune</span>}
+        {privacy.excludedApps.map((app) => (
+          <span key={app} className="chip">
+            {app}
+            <button
+              aria-label={`Retirer ${app}`}
+              onClick={() => onExclusions(privacy.excludedApps.filter((a) => a !== app))}
+            >
+              ×
+            </button>
+          </span>
+        ))}
+        <input
+          value={draft}
+          placeholder="ex. keepass.exe"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+        <button onClick={add} disabled={!draft.trim()}>
+          Ajouter
+        </button>
+      </div>
+    </section>
   );
 }
 
@@ -206,8 +341,8 @@ function DayBar({ view }: { view: DayView }) {
             <span
               key={seg.id}
               className={seg.active ? "block" : "block inactive"}
-              style={{ left: `${left}%`, width: `${width}%`, background: `hsl(${appHue(seg.exe)} 55% 55%)` }}
-              title={`${appLabel(seg.exe)} · ${formatClock(seg.startUtcMs)}–${formatClock(seg.endUtcMs)}`}
+              style={{ left: `${left}%`, width: `${width}%`, background: segColor(seg) }}
+              title={`${segLabel(seg)} · ${formatClock(seg.startUtcMs)}–${formatClock(seg.endUtcMs)}`}
             />
           );
         })}

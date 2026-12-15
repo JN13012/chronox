@@ -51,6 +51,7 @@ pub fn observe(idle_threshold_ms: u64) -> Observation {
                     title,
                     active: call || idle < idle_threshold_ms,
                     call,
+                    private: false,
                 })
             }
         }

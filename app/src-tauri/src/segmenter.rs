@@ -27,6 +27,9 @@ pub struct Context {
     pub active: bool,
     /// Microphone or camera in use (video call): present without input.
     pub call: bool,
+    /// Excluded application or private mode: time is kept, the application
+    /// and title are not (`exe` empty, `title` None).
+    pub private: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -183,6 +186,7 @@ mod tests {
             title: Some(title.into()),
             active,
             call: false,
+            private: false,
         })
     }
 
@@ -285,6 +289,7 @@ mod tests {
             title: None,
             active: true,
             call: true,
+            private: false,
         });
         run(&mut seg, 0, 1800, call);
         let changes = seg.observe(&obs_idle(1801, 1700, ctx("Teams.exe", "", false)));

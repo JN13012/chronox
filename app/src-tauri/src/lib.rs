@@ -16,11 +16,13 @@ use std::time::{Duration, Instant};
 
 use chrono::NaiveDate;
 use serde::Serialize;
-use tauri::menu::{Menu, MenuItem};
+use chrono::Local;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
+use privacy::{PauseChoice, PrivacySettings};
 use recorder::Recorder;
 use segmenter::{State, Unavailable};
 use storage::Storage;
@@ -39,6 +41,10 @@ struct LiveStatus {
     exe: Option<String>,
     active: Option<bool>,
     call: Option<bool>,
+    /// Excluded application or private mode: no application shown.
+    private: Option<bool>,
+    /// Private mode end, when a pause is running.
+    paused_until_utc_ms: Option<i64>,
     last_sample_utc_ms: Option<i64>,
     storage_error: Option<String>,
     db_path: String,
@@ -47,6 +53,8 @@ struct LiveStatus {
 struct Core {
     recorder: Mutex<Recorder>,
     status: Mutex<LiveStatus>,
+    /// Lock order: privacy before recorder, never the other way round.
+    privacy: Mutex<PrivacySettings>,
     stopping: AtomicBool,
 }
 
@@ -65,6 +73,53 @@ fn get_day(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<DayView, St
         .segments_between(from, to)
         .map_err(|e| e.to_string())?;
     Ok(timeline::build_day_view(date, from, to, segments))
+}
+
+#[tauri::command]
+fn get_privacy(core: tauri::State<'_, Arc<Core>>) -> PrivacySettings {
+    core.privacy.lock().unwrap().clone()
+}
+
+/// Updates the privacy settings and stores them before they apply.
+fn update_privacy(
+    core: &Core,
+    change: impl FnOnce(&mut PrivacySettings),
+) -> Result<PrivacySettings, String> {
+    let mut privacy = core.privacy.lock().unwrap();
+    let mut next = privacy.clone();
+    change(&mut next);
+    next.save(core.recorder.lock().unwrap().storage())
+        .map_err(|e| e.to_string())?;
+    *privacy = next.clone();
+    Ok(next)
+}
+
+#[tauri::command]
+fn set_excluded_apps(
+    apps: Vec<String>,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<PrivacySettings, String> {
+    update_privacy(&core, |p| p.set_excluded_apps(&apps))
+}
+
+/// `choice`: "15m", "1h" or "tomorrow".
+#[tauri::command]
+fn pause_capture(
+    choice: String,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<PrivacySettings, String> {
+    let choice = PauseChoice::parse(&choice).ok_or("unknown pause duration")?;
+    pause(&core, Some(choice))
+}
+
+#[tauri::command]
+fn resume_capture(core: tauri::State<'_, Arc<Core>>) -> Result<PrivacySettings, String> {
+    pause(&core, None)
+}
+
+fn pause(core: &Core, choice: Option<PauseChoice>) -> Result<PrivacySettings, String> {
+    let until = choice.map(|c| c.until_utc_ms(Local::now()));
+    update_privacy(core, |p| p.paused_until_utc_ms = until)
 }
 
 /// Whether Chronox starts with the user's session. Off until the user turns it on.
@@ -92,21 +147,28 @@ fn spawn_capture(core: Arc<Core>) {
             let mut next = Instant::now();
             loop {
                 {
+                    let privacy = core.privacy.lock().unwrap().clone();
                     let mut rec = core.recorder.lock().unwrap();
                     if core.stopping.load(Ordering::SeqCst) {
                         return;
                     }
-                    let obs = capture::observe(capture::DEFAULT_IDLE_THRESHOLD_MS);
+                    let mut obs = capture::observe(capture::DEFAULT_IDLE_THRESHOLD_MS);
+                    // Exclusions apply before anything reaches the segmenter.
+                    obs.state = privacy.apply(obs.state, obs.utc_ms);
                     rec.observe(&obs);
                     let mut status = core.status.lock().unwrap();
                     status.last_sample_utc_ms = Some(obs.utc_ms);
                     status.storage_error = rec.last_error().map(str::to_string);
+                    status.paused_until_utc_ms = privacy
+                        .paused_until_utc_ms
+                        .filter(|_| privacy.is_paused(obs.utc_ms));
                     match obs.state {
                         State::Present(ctx) => {
                             status.state = "present".into();
-                            status.exe = Some(ctx.exe);
+                            status.exe = (!ctx.private).then_some(ctx.exe);
                             status.active = Some(ctx.active);
                             status.call = Some(ctx.call);
+                            status.private = Some(ctx.private);
                         }
                         State::Unavailable(reason) => {
                             status.state = match reason {
@@ -119,6 +181,7 @@ fn spawn_capture(core: Arc<Core>) {
                             status.exe = None;
                             status.active = None;
                             status.call = None;
+                            status.private = None;
                         }
                     }
                 }
@@ -161,8 +224,23 @@ fn show_main_window(app: &AppHandle) {
 
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Ouvrir Chronox", true, None::<&str>)?;
+    let private_menu = Submenu::with_items(
+        app,
+        "Mode privé",
+        true,
+        &[
+            &MenuItem::with_id(app, "pause:15m", "Pause 15 min", true, None::<&str>)?,
+            &MenuItem::with_id(app, "pause:1h", "Pause 1 h", true, None::<&str>)?,
+            &MenuItem::with_id(app, "pause:tomorrow", "Pause jusqu'à demain", true, None::<&str>)?,
+            &PredefinedMenuItem::separator(app)?,
+            &MenuItem::with_id(app, "resume", "Reprendre la capture", true, None::<&str>)?,
+        ],
+    )?;
     let quit = MenuItem::with_id(app, "quit", "Quitter Chronox", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &quit])?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &private_menu, &PredefinedMenuItem::separator(app)?, &quit],
+    )?;
     let mut tray = TrayIconBuilder::with_id("chronox")
         .tooltip("Chronox")
         .menu(&menu)
@@ -170,7 +248,20 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .on_menu_event(|app, event| match event.id().as_ref() {
             "open" => show_main_window(app),
             "quit" => app.exit(0),
-            _ => {}
+            id => {
+                let choice = match id {
+                    "resume" => None,
+                    _ => match id.strip_prefix("pause:").and_then(PauseChoice::parse) {
+                        Some(c) => Some(c),
+                        None => return,
+                    },
+                };
+                if let Some(core) = app.try_state::<Arc<Core>>()
+                    && let Err(e) = pause(&core, choice)
+                {
+                    eprintln!("chronox: cannot change private mode: {e}");
+                }
+            }
         })
         .on_tray_icon_event(|tray, event| {
             if let TrayIconEvent::Click {
@@ -207,7 +298,10 @@ pub fn run() {
             let db_path = dir.join("chronox.db");
             let storage = Storage::open(&db_path)
                 .map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
+            let privacy = PrivacySettings::load(&storage)
+                .map_err(|e| format!("cannot read settings: {e}"))?;
             let core = Arc::new(Core {
+                privacy: Mutex::new(privacy),
                 recorder: Mutex::new(Recorder::new(storage)),
                 status: Mutex::new(LiveStatus {
                     state: "starting".into(),
@@ -229,7 +323,11 @@ pub fn run() {
             get_status,
             get_day,
             get_autostart,
-            set_autostart
+            set_autostart,
+            get_privacy,
+            set_excluded_apps,
+            pause_capture,
+            resume_capture
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");

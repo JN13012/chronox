@@ -6,6 +6,7 @@
   --muted: #6b7385;
   --line: #e2e5ea;
   --card: #ffffff;
+  --private: repeating-linear-gradient(45deg, #9aa2b2 0 4px, #c9ced8 4px 8px);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -256,4 +257,63 @@ th {
   font-size: 12px;
   color: var(--muted);
   cursor: pointer;
+}
+
+.privacy {
+  margin-top: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.privacy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.privacy-row .label {
+  min-width: 140px;
+}
+
+.privacy-row input {
+  width: 160px;
+}
+
+.hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 1px 4px 1px 10px;
+}
+
+.chip button {
+  border: none;
+  padding: 0 6px;
+  background: transparent;
+}
+
+button.link {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  padding: 0 4px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+button.link:hover {
+  text-decoration: underline;
 }

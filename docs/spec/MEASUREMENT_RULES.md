@@ -111,6 +111,11 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 - **Exclusions** décidées avant la collecte : applications ou titres exclus,
   **mode privé** (pause de la capture du contexte, la session reste mesurée
   si l'utilisateur le souhaite).
+- Mise en œuvre (prototype) : une application exclue ou le mode privé
+  (15 min, 1 h ou jusqu'au lendemain, depuis la fenêtre ou l'icône) donnent
+  du **temps privé** : la durée et l'activité restent comptées, l'application
+  et le titre ne sont jamais écrits. Le filtre s'applique avant le découpage
+  en segments. Exclusion de titres : pas encore.
 - Toutes les données restent sur le PC. Rien n'est envoyé sans validation
   explicite de l'utilisateur.
 
