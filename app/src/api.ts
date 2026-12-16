@@ -50,3 +50,62 @@ export const getPrivacy = () => invoke<PrivacySettings>("get_privacy");
 export const setExcludedApps = (apps: string[]) => invoke<PrivacySettings>("set_excluded_apps", { apps });
 export const pauseCapture = (choice: PauseChoice) => invoke<PrivacySettings>("pause_capture", { choice });
 export const resumeCapture = () => invoke<PrivacySettings>("resume_capture");
+
+export interface Project {
+  id: number;
+  name: string;
+  color: string;
+  keywords: string[];
+}
+
+export type ItemKind = "active" | "absence";
+export type Target = { type: "project"; id: number } | { type: "pause" };
+
+export interface ReviewItem {
+  kind: ItemKind;
+  startUtcMs: number;
+  endUtcMs: number;
+  durationUs: number;
+  hint: string;
+  mainExe: string | null;
+  suggestion: { target: Target; reason: string } | null;
+  assigned: Target | null;
+}
+
+export interface Band {
+  startUtcMs: number;
+  endUtcMs: number;
+  kind: "project" | "todo" | "absence" | "pause" | "private";
+  projectId: number | null;
+}
+
+export interface ProjectTotal {
+  project: Project;
+  recognizedUs: number;
+  totalUs: number;
+}
+
+export interface Review {
+  day: string;
+  dayStartUtcMs: number;
+  dayEndUtcMs: number;
+  validatedUtcMs: number | null;
+  activeUs: number;
+  privateUs: number;
+  unassignedUs: number;
+  pauseUs: number;
+  remaining: number;
+  items: ReviewItem[];
+  bands: Band[];
+  totals: ProjectTotal[];
+}
+
+export const getReview = (day: string) => invoke<Review>("get_review", { day });
+export const assignItem = (day: string, item: ReviewItem, target: Target) =>
+  invoke<Review>("assign_item", { day, kind: item.kind, startUtcMs: item.startUtcMs, target });
+export const acceptSuggestions = (day: string) => invoke<Review>("accept_suggestions", { day });
+export const createProject = (name: string) => invoke<Project>("create_project", { name });
+export const setProjectKeywords = (id: number, keywords: string[]) =>
+  invoke<Project[]>("set_project_keywords", { id, keywords });
+export const validateDay = (day: string) => invoke<Review>("validate_day", { day });
+export const reopenDay = (day: string) => invoke<Review>("reopen_day", { day });

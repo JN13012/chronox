@@ -1,0 +1,454 @@
+:root {
+  --accent: #2f5fd0;
+  --accent-soft: #e6ecfa;
+  --absence: repeating-linear-gradient(45deg, #dcdcd6 0 3px, #f3f3f0 3px 6px);
+  --pause: #c9c9c2;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #7c9ef0;
+    --accent-soft: #24304d;
+    --absence: repeating-linear-gradient(45deg, #3a3f4a 0 3px, #262a33 3px 6px);
+    --pause: #5c616c;
+  }
+}
+
+button {
+  cursor: pointer;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+}
+
+.tabs button {
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+}
+
+.tabs button.on {
+  background: var(--card);
+  border-color: var(--line);
+  color: inherit;
+  font-weight: 600;
+}
+
+.top .autostart {
+  margin-left: auto;
+}
+
+.review-nav {
+  align-items: center;
+}
+
+.review-nav strong {
+  min-width: 190px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.review-summary {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.figures {
+  display: flex;
+  gap: 36px;
+  align-items: flex-end;
+}
+
+.figures div {
+  display: flex;
+  flex-direction: column;
+}
+
+.figures strong {
+  font-size: 20px;
+}
+
+.figures strong.big {
+  font-size: 34px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.actions button {
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 8px;
+}
+
+.validated {
+  color: #1f8a70;
+  font-weight: 600;
+}
+
+.frieze {
+  margin-bottom: 22px;
+}
+
+.frieze .track {
+  position: relative;
+  height: 30px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.band {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+
+.band-todo {
+  background: var(--card);
+  box-shadow: inset 0 0 0 1px #8a8a82;
+}
+
+.band-absence {
+  background: var(--absence);
+}
+
+.band-pause {
+  background: var(--pause);
+}
+
+.band-private {
+  background: var(--private);
+}
+
+.frieze .hours {
+  position: relative;
+  height: 16px;
+  margin-top: 4px;
+}
+
+.frieze .hours span {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.legend span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend i {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.review-columns {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+
+.review-list {
+  flex: 999 1 520px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.item-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item-group h2 {
+  color: inherit;
+  font-size: 15px;
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.item-group h2 span {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.hint-box {
+  background: var(--accent-soft);
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin: 0;
+}
+
+.item {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.item.done {
+  padding: 6px 14px;
+  opacity: 0.85;
+}
+
+.item-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 30px;
+}
+
+.item-head .range {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  min-width: 104px;
+}
+
+.item-head .dur {
+  color: var(--muted);
+  min-width: 56px;
+}
+
+.item-head .hint {
+  flex: 1;
+  min-width: 0;
+  color: inherit;
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chosen {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.item i,
+.totals-card i,
+.sheet i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin-right: 6px;
+  flex: none;
+}
+
+.item-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.reason {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.option {
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 999px;
+}
+
+.option.suggested {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+
+.option.selected {
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+
+.option.new {
+  border-style: dashed;
+  background: transparent;
+}
+
+.create {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.create input {
+  height: 34px;
+  width: 220px;
+}
+
+.create button {
+  height: 34px;
+}
+
+.totals-card {
+  flex: 1 1 280px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.totals-card h2 {
+  color: inherit;
+  font-size: 15px;
+  margin: 0;
+}
+
+.total-row > div:first-child {
+  display: flex;
+  justify-content: space-between;
+}
+
+.total-row span {
+  display: flex;
+  align-items: center;
+}
+
+.total-row .bar {
+  height: 6px;
+  margin-top: 4px;
+  background: var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.total-row .bar span {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+
+.totals-card dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 6px;
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.totals-card dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.totals-card p {
+  margin: 0;
+}
+
+.keywords summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.keywords > p {
+  margin: 6px 0;
+}
+
+.kw-row,
+.kw-edit {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.kw-row > span:first-child {
+  display: flex;
+  align-items: center;
+  min-width: 90px;
+}
+
+.kw-list {
+  flex: 1;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kw-edit input {
+  flex: 1;
+  min-width: 0;
+}
+
+.sheet {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  max-width: 620px;
+}
+
+.sheet h2 {
+  color: inherit;
+  font-size: 16px;
+}
+
+.sheet td {
+  white-space: nowrap;
+}
+
+.sheet tr.muted {
+  color: var(--muted);
+}

@@ -7,6 +7,7 @@ mod autostart;
 mod capture;
 mod privacy;
 mod recorder;
+mod review;
 mod segmenter;
 mod storage;
 mod timeline;
@@ -15,15 +16,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use chrono::NaiveDate;
+use chrono::{Local, NaiveDate, TimeZone, Timelike};
 use serde::Serialize;
-use chrono::Local;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 
 use privacy::{PauseChoice, PrivacySettings};
 use recorder::Recorder;
+use review::{Assignment, ItemKind, Project, Review, Target};
 use segmenter::{State, Unavailable};
 use storage::Storage;
 use timeline::DayView;
@@ -118,6 +119,156 @@ fn resume_capture(core: tauri::State<'_, Arc<Core>>) -> Result<PrivacySettings, 
 fn pause(core: &Core, choice: Option<PauseChoice>) -> Result<PrivacySettings, String> {
     let until = choice.map(|c| c.until_utc_ms(Local::now()));
     update_privacy(core, |p| p.paused_until_utc_ms = until)
+}
+
+/// Days of past choices that feed the learned rules.
+const RULE_HISTORY_DAYS: u64 = 14;
+
+fn parse_day(day: &str) -> Result<NaiveDate, String> {
+    NaiveDate::parse_from_str(day, "%Y-%m-%d").map_err(|e| e.to_string())
+}
+
+fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
+    let date = parse_day(day)?;
+    let (from, to) = timeline::local_day_bounds(date).ok_or("invalid local day")?;
+    let err = |e: storage::StorageError| e.to_string();
+    let segments = storage.segments_between(from, to).map_err(err)?;
+    let projects = storage.projects().map_err(err)?;
+    let assignments = storage.assignments_for_day(day).map_err(err)?;
+    let since = date
+        .checked_sub_days(chrono::Days::new(RULE_HISTORY_DAYS))
+        .unwrap_or(date)
+        .format("%Y-%m-%d")
+        .to_string();
+    let history = storage.assignment_history(&since, day).map_err(err)?;
+    let validated_utc_ms = storage.day_validated(day).map_err(err)?;
+    let local_hour = |ms: i64| Local.timestamp_millis_opt(ms).single().map_or(0, |d| d.hour());
+    Ok(review::build_review(&review::ReviewInput {
+        day: day.to_string(),
+        from,
+        to,
+        segments: &segments,
+        projects: &projects,
+        assignments: &assignments,
+        history: &history,
+        validated_utc_ms,
+        local_hour: &local_hour,
+    }))
+}
+
+fn with_storage<T>(core: &Core, f: impl FnOnce(&Storage) -> Result<T, String>) -> Result<T, String> {
+    let rec = core.recorder.lock().unwrap();
+    f(rec.storage())
+}
+
+#[tauri::command]
+fn get_review(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
+    with_storage(&core, |s| load_review(s, &day))
+}
+
+fn store_choice(storage: &Storage, day: &str, item: &review::ReviewItem, target: Target) -> Result<(), String> {
+    if item.kind == ItemKind::Active && target == Target::Pause {
+        return Err("une plage active ne peut pas être une pause".into());
+    }
+    let choice = Assignment {
+        kind: item.kind,
+        start_utc_ms: item.start_utc_ms,
+        end_utc_ms: item.end_utc_ms,
+        target,
+    };
+    storage
+        .assign(day, &choice, item.main_exe.as_deref(), Local::now().timestamp_millis())
+        .map_err(|e| e.to_string())
+}
+
+/// Assigns the item of `kind` starting at `start_utc_ms` (as last shown).
+#[tauri::command]
+fn assign_item(
+    day: String,
+    kind: ItemKind,
+    start_utc_ms: i64,
+    target: Target,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<Review, String> {
+    with_storage(&core, |s| {
+        let review = load_review(s, &day)?;
+        let item = review
+            .items
+            .iter()
+            .find(|i| i.kind == kind && i.start_utc_ms == start_utc_ms)
+            .ok_or("cet élément a changé : la journée a été rechargée")?;
+        store_choice(s, &day, item, target)?;
+        load_review(s, &day)
+    })
+}
+
+#[tauri::command]
+fn accept_suggestions(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
+    with_storage(&core, |s| {
+        let review = load_review(s, &day)?;
+        for (item, target) in review::pending_suggestions(&review) {
+            store_choice(s, &day, item, target)?;
+        }
+        load_review(s, &day)
+    })
+}
+
+#[tauri::command]
+fn create_project(name: String, core: tauri::State<'_, Arc<Core>>) -> Result<Project, String> {
+    let name = name.trim().to_string();
+    if name.is_empty() || name.chars().count() > 60 {
+        return Err("le nom du projet doit faire de 1 à 60 caractères".into());
+    }
+    with_storage(&core, |s| {
+        let count = s.projects().map_err(|e| e.to_string())?.len();
+        let color = review::PROJECT_COLORS[count % review::PROJECT_COLORS.len()];
+        // The name is the first keyword: titles that mention it are recognized.
+        let keywords = vec![name.clone()];
+        s.create_project(&name, color, &keywords, Local::now().timestamp_millis())
+            .map_err(|e| {
+                if e.is_unique_violation() {
+                    format!("un projet « {name} » existe déjà")
+                } else {
+                    e.to_string()
+                }
+            })
+    })
+}
+
+#[tauri::command]
+fn set_project_keywords(
+    id: i64,
+    keywords: Vec<String>,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<Vec<Project>, String> {
+    let mut clean: Vec<String> = keywords
+        .iter()
+        .map(|k| k.trim().to_string())
+        .filter(|k| !k.is_empty())
+        .collect();
+    clean.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    with_storage(&core, |s| {
+        s.set_project_keywords(id, &clean).map_err(|e| e.to_string())?;
+        s.projects().map_err(|e| e.to_string())
+    })
+}
+
+#[tauri::command]
+fn validate_day(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
+    parse_day(&day)?;
+    with_storage(&core, |s| {
+        s.set_day_validated(&day, Some(Local::now().timestamp_millis()))
+            .map_err(|e| e.to_string())?;
+        load_review(s, &day)
+    })
+}
+
+#[tauri::command]
+fn reopen_day(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
+    with_storage(&core, |s| {
+        s.set_day_validated(&day, None).map_err(|e| e.to_string())?;
+        load_review(s, &day)
+    })
 }
 
 /// Whether Chronox starts with the user's session. Off until the user turns it on.
@@ -319,7 +470,14 @@ pub fn run() {
             get_privacy,
             set_excluded_apps,
             pause_capture,
-            resume_capture
+            resume_capture,
+            get_review,
+            assign_item,
+            accept_suggestions,
+            create_project,
+            set_project_keywords,
+            validate_day,
+            reopen_day
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");

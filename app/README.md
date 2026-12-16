@@ -25,7 +25,10 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   Windows retardait de plusieurs minutes (3 min 36 s mesurées le 16/12) ;
   l'ancienne entrée est migrée au lancement. La désinstallation devra
   supprimer la tâche.
-- Timeline brute du jour : temps de session, temps actif, par application,
+- Écran « Journée » (étape 3, [spec](../docs/spec/EVENING_REVIEW.md)) :
+  projets à mots-clés, plages et absences à classer en un clic,
+  suggestions, totaux par projet, validation et feuille de temps.
+- Écran « Mesure brute » : temps de session, temps actif, par application,
   liste des segments.
 
 Pas encore : notifications de session/veille (lecture de l'état chaque

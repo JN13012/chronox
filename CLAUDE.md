@@ -12,6 +12,7 @@ Avant toute tâche, lire [README.md](README.md) puis, selon le besoin :
 - [docs/product/ROADMAP.md](docs/product/ROADMAP.md) : étape en cours et critères de sortie
 - [docs/decisions/001-stack-tauri-rust.md](docs/decisions/001-stack-tauri-rust.md) : stack et prototype (§6)
 - [docs/spec/MEASUREMENT_RULES.md](docs/spec/MEASUREMENT_RULES.md) : règles de capture, à respecter strictement
+- [docs/spec/EVENING_REVIEW.md](docs/spec/EVENING_REVIEW.md) : écran du soir (étape 3)
 - [docs/spec/V0_IMPORT.md](docs/spec/V0_IMPORT.md) : import de l'historique v0
 - [docs/product/STRATEGY.md](docs/product/STRATEGY.md) : positionnement, limites produit
 

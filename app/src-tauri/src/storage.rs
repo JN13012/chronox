@@ -5,11 +5,12 @@ use std::path::Path;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
+use crate::review::{Assignment, ItemKind, Project, Target};
 use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 3;
+pub const SCHEMA_VERSION: i32 = 4;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -27,6 +28,21 @@ impl std::fmt::Display for StorageError {
             Self::UnknownSchema(v) => write!(f, "unknown database schema version {v}"),
             Self::Corrupt(msg) => write!(f, "database integrity check failed: {msg}"),
         }
+    }
+}
+
+fn keywords_json(keywords: &[String]) -> String {
+    serde_json::to_string(keywords).unwrap_or_else(|_| "[]".into())
+}
+
+impl StorageError {
+    /// A uniqueness rule refused the write (e.g. a project name taken).
+    pub fn is_unique_violation(&self) -> bool {
+        matches!(
+            self,
+            Self::Sqlite(rusqlite::Error::SqliteFailure(e, _))
+                if e.extended_code.get() == rusqlite::ffi::SQLITE_CONSTRAINT_UNIQUE
+        )
     }
 }
 
@@ -119,6 +135,38 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 4 {
+            // Evening review: projects, the user's choices and validated days.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE projects (
+                     id INTEGER PRIMARY KEY,
+                     name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+                     color TEXT NOT NULL,
+                     keywords TEXT NOT NULL DEFAULT '[]',
+                     created_utc_ms INTEGER NOT NULL
+                 );
+                 CREATE TABLE assignments (
+                     id INTEGER PRIMARY KEY,
+                     day TEXT NOT NULL,
+                     kind TEXT NOT NULL CHECK (kind IN ('active', 'absence')),
+                     start_utc_ms INTEGER NOT NULL,
+                     end_utc_ms INTEGER NOT NULL,
+                     project_id INTEGER REFERENCES projects (id),
+                     main_exe TEXT,
+                     assigned_utc_ms INTEGER NOT NULL,
+                     CHECK (end_utc_ms >= start_utc_ms),
+                     CHECK (kind = 'absence' OR project_id IS NOT NULL)
+                 );
+                 CREATE INDEX assignments_by_day ON assignments (day);
+                 CREATE TABLE day_reviews (
+                     day TEXT PRIMARY KEY,
+                     validated_utc_ms INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 4;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
@@ -197,6 +245,116 @@ impl Storage {
         Ok(())
     }
 
+    pub fn projects(&self) -> Result<Vec<Project>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT id, name, color, keywords FROM projects ORDER BY name COLLATE NOCASE")?;
+        let rows = stmt.query_map([], |r| {
+            let keywords: String = r.get(3)?;
+            Ok(Project {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                color: r.get(2)?,
+                keywords: serde_json::from_str(&keywords).unwrap_or_default(),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn create_project(&self, name: &str, color: &str, keywords: &[String], now_utc_ms: i64) -> Result<Project> {
+        self.conn.execute(
+            "INSERT INTO projects (name, color, keywords, created_utc_ms) VALUES (?1, ?2, ?3, ?4)",
+            params![name, color, keywords_json(keywords), now_utc_ms],
+        )?;
+        Ok(Project {
+            id: self.conn.last_insert_rowid(),
+            name: name.to_string(),
+            color: color.to_string(),
+            keywords: keywords.to_vec(),
+        })
+    }
+
+    pub fn set_project_keywords(&self, id: i64, keywords: &[String]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE projects SET keywords = ?2 WHERE id = ?1",
+            params![id, keywords_json(keywords)],
+        )?;
+        Ok(())
+    }
+
+    pub fn assignments_for_day(&self, day: &str) -> Result<Vec<Assignment>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT kind, start_utc_ms, end_utc_ms, project_id FROM assignments WHERE day = ?1 ORDER BY start_utc_ms",
+        )?;
+        let rows = stmt.query_map(params![day], |r| {
+            let kind: String = r.get(0)?;
+            let project: Option<i64> = r.get(3)?;
+            Ok(Assignment {
+                kind: ItemKind::parse(&kind).unwrap_or(ItemKind::Active),
+                start_utc_ms: r.get(1)?,
+                end_utc_ms: r.get(2)?,
+                target: project.map_or(Target::Pause, |id| Target::Project { id }),
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Stores the user's choice for one item, replacing earlier choices that
+    /// overlap it.
+    pub fn assign(&self, day: &str, a: &Assignment, main_exe: Option<&str>, now_utc_ms: i64) -> Result<()> {
+        let project = match a.target {
+            Target::Project { id } => Some(id),
+            Target::Pause => None,
+        };
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute(
+            "DELETE FROM assignments
+             WHERE day = ?1 AND kind = ?2 AND start_utc_ms < ?4 AND end_utc_ms > ?3",
+            params![day, a.kind.as_str(), a.start_utc_ms, a.end_utc_ms],
+        )?;
+        tx.execute(
+            "INSERT INTO assignments (day, kind, start_utc_ms, end_utc_ms, project_id, main_exe, assigned_utc_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![day, a.kind.as_str(), a.start_utc_ms, a.end_utc_ms, project, main_exe, now_utc_ms],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// (main application, project) of active choices made on days in `[from_day, to_day]`.
+    pub fn assignment_history(&self, from_day: &str, to_day: &str) -> Result<Vec<(String, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT main_exe, project_id FROM assignments
+             WHERE kind = 'active' AND main_exe IS NOT NULL AND project_id IS NOT NULL
+               AND day >= ?1 AND day <= ?2
+             ORDER BY assigned_utc_ms",
+        )?;
+        let rows = stmt.query_map(params![from_day, to_day], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn day_validated(&self, day: &str) -> Result<Option<i64>> {
+        let mut stmt = self.conn.prepare_cached("SELECT validated_utc_ms FROM day_reviews WHERE day = ?1")?;
+        let mut rows = stmt.query(params![day])?;
+        Ok(match rows.next()? {
+            Some(row) => Some(row.get(0)?),
+            None => None,
+        })
+    }
+
+    /// Marks a day validated at `at_utc_ms`; `None` reopens it.
+    pub fn set_day_validated(&self, day: &str, at_utc_ms: Option<i64>) -> Result<()> {
+        match at_utc_ms {
+            Some(at) => self.conn.execute(
+                "INSERT INTO day_reviews (day, validated_utc_ms) VALUES (?1, ?2)
+                 ON CONFLICT (day) DO UPDATE SET validated_utc_ms = excluded.validated_utc_ms",
+                params![day, at],
+            )?,
+            None => self.conn.execute("DELETE FROM day_reviews WHERE day = ?1", params![day])?,
+        };
+        Ok(())
+    }
+
     #[cfg(test)]
     fn count(&self) -> i64 {
         self.conn
@@ -262,6 +420,34 @@ mod tests {
         assert_eq!(db.setting("excluded_apps").unwrap().as_deref(), Some("[]"));
         db.set_setting("excluded_apps", None).unwrap();
         assert_eq!(db.setting("excluded_apps").unwrap(), None);
+    }
+
+    #[test]
+    fn projects_and_choices_are_stored() {
+        let db = Storage::open_in_memory().unwrap();
+        let p = db.create_project("Chronox", "#000", &["chronox".into()], 1).unwrap();
+        let dup = db.create_project("chronox", "#111", &[], 2).unwrap_err();
+        assert!(dup.is_unique_violation());
+        db.set_project_keywords(p.id, &["chronox".into(), "chx".into()]).unwrap();
+        assert_eq!(db.projects().unwrap()[0].keywords, vec!["chronox", "chx"]);
+
+        let a = |s, e, target| Assignment { kind: ItemKind::Active, start_utc_ms: s, end_utc_ms: e, target };
+        db.assign("2026-12-16", &a(0, 100, Target::Project { id: p.id }), Some("chrome.exe"), 1).unwrap();
+        // A new choice over the same range replaces the old one.
+        db.assign("2026-12-16", &a(50, 150, Target::Project { id: p.id }), Some("chrome.exe"), 2).unwrap();
+        let stored = db.assignments_for_day("2026-12-16").unwrap();
+        assert_eq!(stored, vec![a(50, 150, Target::Project { id: p.id })]);
+        let pause = Assignment { kind: ItemKind::Absence, start_utc_ms: 0, end_utc_ms: 10, target: Target::Pause };
+        db.assign("2026-12-16", &pause, None, 3).unwrap();
+        assert_eq!(db.assignments_for_day("2026-12-16").unwrap().len(), 2);
+        assert_eq!(db.assignment_history("2026-12-02", "2026-12-16").unwrap(), vec![("chrome.exe".to_string(), p.id)]);
+        assert!(db.assignment_history("2026-12-17", "2026-12-31").unwrap().is_empty());
+
+        assert_eq!(db.day_validated("2026-12-16").unwrap(), None);
+        db.set_day_validated("2026-12-16", Some(42)).unwrap();
+        assert_eq!(db.day_validated("2026-12-16").unwrap(), Some(42));
+        db.set_day_validated("2026-12-16", None).unwrap();
+        assert_eq!(db.day_validated("2026-12-16").unwrap(), None);
     }
 
     #[test]
