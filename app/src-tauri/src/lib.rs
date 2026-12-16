@@ -3,6 +3,7 @@
 //! The capture runs in its own thread, independently of the window. Closing
 //! the window destroys it (and its WebView); the tray icon keeps the app alive.
 
+mod autostart;
 mod capture;
 mod privacy;
 mod recorder;
@@ -20,7 +21,6 @@ use chrono::Local;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
-use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 
 use privacy::{PauseChoice, PrivacySettings};
 use recorder::Recorder;
@@ -30,8 +30,6 @@ use timeline::DayView;
 
 const MAIN_WINDOW: &str = "main";
 const SAMPLE_PERIOD: Duration = Duration::from_secs(1);
-/// Passed by the login entry: start in the tray, without opening the window.
-const AUTOSTART_ARG: &str = "--autostart";
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -124,20 +122,18 @@ fn pause(core: &Core, choice: Option<PauseChoice>) -> Result<PrivacySettings, St
 
 /// Whether Chronox starts with the user's session. Off until the user turns it on.
 #[tauri::command]
-fn get_autostart(app: AppHandle) -> Result<bool, String> {
-    app.autolaunch().is_enabled().map_err(|e| e.to_string())
+fn get_autostart() -> Result<bool, String> {
+    autostart::is_enabled()
 }
 
 #[tauri::command]
-fn set_autostart(enabled: bool, app: AppHandle) -> Result<bool, String> {
-    let launcher = app.autolaunch();
+fn set_autostart(enabled: bool) -> Result<bool, String> {
     if enabled {
-        launcher.enable()
+        autostart::enable()?;
     } else {
-        launcher.disable()
+        autostart::disable()?;
     }
-    .map_err(|e| e.to_string())?;
-    launcher.is_enabled().map_err(|e| e.to_string())
+    autostart::is_enabled()
 }
 
 fn spawn_capture(core: Arc<Core>) {
@@ -286,12 +282,6 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_main_window(app);
         }))
-        // Per-user login entry (HKCU Run on Windows), visible in Windows'
-        // startup apps settings. Never enabled without the user's action.
-        .plugin(tauri_plugin_autostart::init(
-            MacosLauncher::LaunchAgent,
-            Some(vec![AUTOSTART_ARG]),
-        ))
         .setup(|app| {
             let dir = app.path().app_local_data_dir()?;
             std::fs::create_dir_all(&dir)?;
@@ -314,7 +304,9 @@ pub fn run() {
             capture::start();
             spawn_capture(core);
             build_tray(app.handle())?;
-            if !std::env::args().any(|a| a == AUTOSTART_ARG) {
+            // Former Run entry → logon task; off stays off.
+            std::thread::spawn(autostart::migrate_run_entry);
+            if !std::env::args().any(|a| a == autostart::AUTOSTART_ARG) {
                 show_main_window(app.handle());
             }
             Ok(())

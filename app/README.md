@@ -18,16 +18,19 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 - Applications exclues et mode privé (15 min, 1 h, jusqu'à demain ; menu de
   l'icône ou fenêtre) : temps compté comme « Temps privé », sans application
   ni titre.
-- Option « Lancer au démarrage de Windows », désactivée par défaut : entrée
-  de démarrage de l'utilisateur (`HKCU\...\Run`, visible dans Paramètres →
-  Applications → Démarrage), lancée avec `--autostart` pour démarrer dans la
-  barre sans ouvrir la fenêtre.
+- Option « Lancer au démarrage de Windows », désactivée par défaut : tâche
+  planifiée « Chronox » (ouverture de session de l'utilisateur seulement,
+  sans droits administrateur), lancée avec `--autostart` pour démarrer dans
+  la barre sans ouvrir la fenêtre. Remplace l'entrée `HKCU\...\Run`, que
+  Windows retardait de plusieurs minutes (3 min 36 s mesurées le 16/12) ;
+  l'ancienne entrée est migrée au lancement. La désinstallation devra
+  supprimer la tâche.
 - Timeline brute du jour : temps de session, temps actif, par application,
   liste des segments.
 
 Pas encore : notifications de session/veille (lecture de l'état chaque
 seconde à la place), époques d'horloge, quarantaine de la dernière entrée,
-exclusion de titres, import v0. Voir l'étape 2 de la
+exclusion de titres, import v0. Voir les étapes 4 et 6 de la
 [roadmap](../docs/product/ROADMAP.md).
 
 ## Code
