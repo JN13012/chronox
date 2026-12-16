@@ -42,7 +42,7 @@ terminal modifie des fichiers du projet alors que son titre ne dit rien.
   plage », placée avant les règles apprises. Jamais d'attribution d'office.
 - Pendant une pause du mode privé, l'activité n'est pas enregistrée.
 
-### 4.3 Domaine du navigateur
+### 4.3 Domaine du navigateur — faite
 
 - Chrome, Edge, Brave et Firefox. L'URL est lue dans la barre d'adresse via
   UI Automation, **seulement quand le titre change**, puis traitée en mémoire :
@@ -60,8 +60,10 @@ terminal modifie des fichiers du projet alors que son titre ne dit rien.
     installés, donc non vérifiés ;
   - coût côté Chrome : invisible dans le bruit de sa propre activité (11 s
     de CPU par minute avec 120 lectures, entre 17 et 48 s sans lecture).
-  À la mise en service, la lecture se fait seulement quand le titre change,
-  hors du contrôle des lectures lentes (100 ms). Plan B si un navigateur
+  En service : lecture seulement quand la fenêtre ou son titre change, hors
+  du contrôle des lectures lentes (100 ms). Un site avec chemin est comparé à
+  la capture ; un site réduit à un domaine reconnaît aussi le passé. Le
+  domaine principal d'une plage apparaît dans son indice. Plan B si un navigateur
   résiste : une extension, plus tard.
 
 ### 4.4 Exclusion de titres — faite
@@ -86,5 +88,5 @@ La branche Git du dossier courant est reportée : VS Code ne pèse que 1 %, et
 2. ~~Sites avec début de chemin~~ — **tranché le 16 décembre 2026** : la
    correspondance se fait au moment de la capture ; un site déclaré plus
    tard ne reconnaît pas le passé, seul le domaine reste. Accepté.
-3. Conservation des titres bruts après validation (question ouverte de la
-   décision 003) : à trancher avant 4.3, qui ajoute une donnée.
+3. ~~Conservation des titres bruts~~ — **tranché le 16 décembre 2026** :
+   supprimés 30 jours après la validation de la journée (décision 003).

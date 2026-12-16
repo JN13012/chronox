@@ -117,6 +117,8 @@ impl PrivacySettings {
                     active: ctx.active,
                     call: ctx.call,
                     private: true,
+                    domain: None,
+                    site_project: None,
                 })
             }
             other => other,
@@ -196,6 +198,7 @@ mod tests {
             active: true,
             call: false,
             private: false,
+            ..Default::default()
         })
     }
 
@@ -257,7 +260,7 @@ mod tests {
         p.set_excluded_titles(&["  Ma   Banque ".into(), "rh".into(), "médecin".into(), "MÉDECIN".into()]);
         assert_eq!(p.excluded_titles, vec!["ma banque", "médecin"]);
         let titled = |t: &str| {
-            State::Present(Context { exe: "chrome.exe".into(), title: Some(t.into()), active: true, call: false, private: false })
+            State::Present(Context { exe: "chrome.exe".into(), title: Some(t.into()), active: true, call: false, private: false, ..Default::default() })
         };
         assert!(matches!(p.apply(titled("Compte - MA BANQUE - Chrome"), 0), State::Present(Context { private: true, .. })));
         assert!(matches!(p.apply(titled("RDV Médecin"), 0), State::Present(Context { private: true, .. })));

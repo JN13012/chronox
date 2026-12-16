@@ -1,7 +1,7 @@
 //! Domain of the page shown by a browser (spec ENRICHED_CAPTURE §4.3).
 //!
-//! The address bar is read through UI Automation, the URL is reduced to its
-//! host in memory and dropped at once: it is never stored nor logged.
+//! The address bar is read through UI Automation. The value stays in memory:
+//! the capture reduces it to a host and a matched site, then drops it.
 
 use windows::Win32::Foundation::HWND;
 use windows::Win32::System::Com::{CLSCTX_INPROC_SERVER, CoCreateInstance};
@@ -17,31 +17,6 @@ pub const BROWSERS: [&str; 4] = ["chrome.exe", "msedge.exe", "brave.exe", "firef
 
 pub fn is_browser(exe: &str) -> bool {
     BROWSERS.iter().any(|b| b.eq_ignore_ascii_case(exe))
-}
-
-/// Host of an address-bar value (`github.com/x`, `https://www.a.org/p?q`),
-/// lower case, without `www.`. `None` for anything that is not a web page
-/// (search text, `chrome://`, `file://`, empty).
-pub fn host_of(value: &str) -> Option<String> {
-    let v = value.trim();
-    if v.is_empty() || v.contains(char::is_whitespace) {
-        return None;
-    }
-    let lower = v.to_lowercase();
-    let rest = match lower.split_once("://") {
-        Some(("http" | "https", rest)) => rest,
-        Some(_) => return None,
-        None => lower.as_str(),
-    };
-    let host = rest.split(['/', '?', '#']).next().unwrap_or("");
-    let host = host.rsplit('@').next().unwrap_or(host);
-    let host = host.strip_prefix("www.").unwrap_or(host);
-    let name = host.split(':').next().unwrap_or("");
-    let valid = (name.contains('.') || name == "localhost")
-        && !name.starts_with('.')
-        && !name.ends_with('.')
-        && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
-    valid.then(|| host.to_string())
 }
 
 /// Reads address bars. Create it on the thread that uses it (COM).
@@ -61,8 +36,8 @@ impl AddressBarReader {
         }
     }
 
-    /// The raw address-bar value of a browser window. Keep it in memory only.
-    fn raw_value(&self, hwnd: HWND) -> Option<String> {
+    /// The address-bar value of a browser window. Keep it in memory only.
+    pub fn address(&self, hwnd: HWND) -> Option<String> {
         // SAFETY: COM calls; the window may vanish, every failure is `None`.
         unsafe {
             let root = self.uia.ElementFromHandle(hwnd).ok()?;
@@ -72,10 +47,6 @@ impl AddressBarReader {
         }
     }
 
-    /// Host of the page shown in a browser window.
-    pub fn host(&self, hwnd: HWND) -> Option<String> {
-        self.raw_value(hwnd).and_then(|v| host_of(&v))
-    }
 }
 
 #[cfg(test)]
@@ -83,15 +54,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hosts_are_extracted_and_urls_dropped() {
-        assert_eq!(host_of("github.com/JN13012/chronox/pull/3").as_deref(), Some("github.com"));
-        assert_eq!(host_of("https://www.Example.org/a?b#c").as_deref(), Some("example.org"));
-        assert_eq!(host_of("http://user:pw@intra.local:8080/x").as_deref(), Some("intra.local:8080"));
-        assert_eq!(host_of("localhost:1420").as_deref(), Some("localhost:1420"));
-        assert_eq!(host_of("chrome://settings"), None);
-        assert_eq!(host_of("file:///C:/x.pdf"), None);
-        assert_eq!(host_of("rust borrow checker"), None);
-        assert_eq!(host_of(""), None);
+    fn browsers_are_known() {
         assert!(is_browser("Chrome.exe") && !is_browser("Code.exe"));
     }
 
@@ -129,7 +92,7 @@ mod tests {
                 let mut found = 0;
                 for _ in 0..10 {
                     let t = Instant::now();
-                    if reader.host(hwnd).is_some() {
+                    if reader.address(hwnd).and_then(|a| crate::projects::host_of(&a)).is_some() {
                         found += 1;
                     }
                     times.push(t.elapsed().as_secs_f64() * 1000.0);

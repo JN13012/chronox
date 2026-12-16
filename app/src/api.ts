@@ -31,6 +31,7 @@ export interface Segment {
   active: boolean;
   call: boolean;
   private: boolean;
+  domain: string | null;
 }
 
 export interface PrivacySettings {

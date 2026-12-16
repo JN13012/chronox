@@ -30,6 +30,9 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   projets (mots-clés, dossiers, sites), plages et absences à classer en un clic,
   suggestions, temps hors ordinateur, totaux par projet, validation et
   feuille de temps.
+- Domaine de la page dans Chrome, Edge, Brave et Firefox (UI Automation, lu
+  quand le titre change ; l'URL n'est jamais écrite). Titres supprimés 30
+  jours après la validation du jour.
 - Activité des dossiers déclarés : minute et projet seulement, pour suggérer
   un projet (dossiers `.git`, `node_modules`, `target`… ignorés).
 - Écran « Mesure brute » : temps de session, temps actif, par application,

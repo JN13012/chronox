@@ -59,6 +59,8 @@ struct Core {
     privacy: Mutex<PrivacySettings>,
     /// Watches project folders; never locked together with the recorder.
     folders: Mutex<folders::FolderWatcher>,
+    /// Declared sites (project, site), matched against browser addresses.
+    sites: Mutex<Vec<(i64, String)>>,
     stopping: AtomicBool,
 }
 
@@ -286,14 +288,51 @@ fn set_project_details(
     Ok(list)
 }
 
-/// Watches the folders of these projects, and only those.
+/// Watches the folders of these projects, and only those, and matches
+/// browser addresses against their sites.
 fn watch_folders(core: &Core, projects: &[Project]) {
     let wanted: Vec<(i64, String)> = projects
         .iter()
         .flat_map(|p| p.folders.iter().map(move |f| (p.id, f.clone())))
         .collect();
     core.folders.lock().unwrap().sync(&wanted);
+    *core.sites.lock().unwrap() = projects
+        .iter()
+        .flat_map(|p| p.sites.iter().map(move |s| (p.id, s.clone())))
+        .collect();
 }
+
+/// Days after validation before window titles are deleted (decision 003).
+const TITLE_RETENTION_DAYS: u64 = 30;
+
+/// Deletes the titles of days validated more than 30 days ago, keeping the
+/// project each title made recognizable so the time sheet does not change.
+fn purge_old_titles(storage: &Storage, today: NaiveDate) -> Result<usize, String> {
+    let err = |e: storage::StorageError| e.to_string();
+    let cutoff = today
+        .checked_sub_days(chrono::Days::new(TITLE_RETENTION_DAYS))
+        .ok_or("invalid date")?
+        .format("%Y-%m-%d")
+        .to_string();
+    let projects = storage.projects().map_err(err)?;
+    let mut count = 0;
+    for day in storage.validated_days_before(&cutoff).map_err(err)? {
+        let (from, to) = timeline::local_day_bounds(parse_day(&day)?).ok_or("invalid local day")?;
+        let frozen: Vec<(i64, Option<i64>)> = storage
+            .segments_between(from, to)
+            .map_err(err)?
+            .iter()
+            .filter(|s| s.title.is_some())
+            .map(|s| (s.id, review::recognize_segment(&projects, s)))
+            .collect();
+        count += frozen.len();
+        storage.freeze_titles(&frozen).map_err(err)?;
+    }
+    Ok(count)
+}
+
+/// Seconds between two purges of old titles.
+const PURGE_EVERY: u32 = 3600;
 
 /// Seconds between two writes of folder activity.
 const FOLDER_FLUSH_EVERY: u32 = 60;
@@ -428,6 +467,12 @@ fn spawn_capture(core: Arc<Core>) {
             let mut ticks: u32 = 0;
             loop {
                 ticks = ticks.wrapping_add(1);
+                if ticks % PURGE_EVERY == 1 {
+                    let rec = core.recorder.lock().unwrap();
+                    if let Err(e) = purge_old_titles(rec.storage(), Local::now().date_naive()) {
+                        eprintln!("chronox: cannot delete old titles: {e}");
+                    }
+                }
                 if ticks.is_multiple_of(FOLDER_FLUSH_EVERY) {
                     let privacy = core.privacy.lock().unwrap().clone();
                     flush_folder_activity(&core, &privacy, chrono::Utc::now().timestamp_millis());
@@ -439,6 +484,14 @@ fn spawn_capture(core: Arc<Core>) {
                         return;
                     }
                     let mut obs = capture::observe(capture::DEFAULT_IDLE_THRESHOLD_MS);
+                    // The address is reduced to a domain and a matched site,
+                    // then dropped: the URL is never stored.
+                    if let Some(address) = obs.address.take()
+                        && let State::Present(ctx) = &mut obs.state
+                    {
+                        ctx.domain = projects::host_of(&address);
+                        ctx.site_project = projects::match_site(&core.sites.lock().unwrap(), &address);
+                    }
                     // Exclusions apply before anything reaches the segmenter.
                     obs.state = privacy.apply(obs.state, obs.utc_ms);
                     rec.observe(&obs);
@@ -586,6 +639,7 @@ pub fn run() {
                 .map_err(|e| format!("cannot read projects: {e}"))?;
             let core = Arc::new(Core {
                 folders: Mutex::new(folders::FolderWatcher::new()),
+                sites: Mutex::new(Vec::new()),
                 privacy: Mutex::new(privacy),
                 recorder: Mutex::new(Recorder::new(storage)),
                 status: Mutex::new(LiveStatus {
@@ -645,4 +699,37 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod purge_tests {
+    use super::*;
+    use crate::segmenter::{Context, Segment};
+
+    #[test]
+    fn titles_of_old_validated_days_are_deleted_and_projects_kept() {
+        let db = Storage::open_in_memory().unwrap();
+        let p = db.create_project("Chronox", "#000", &["chronox".into()], 0).unwrap();
+        let day = NaiveDate::from_ymd_opt(2026, 11, 1).unwrap();
+        let (from, _) = timeline::local_day_bounds(day).unwrap();
+        let seg = |title: &str| Segment {
+            start_utc_ms: from + 3_600_000,
+            end_utc_ms: from + 3_660_000,
+            duration_us: 60_000_000,
+            context: Context { exe: "Code.exe".into(), title: Some(title.into()), active: true, ..Default::default() },
+        };
+        db.insert(&seg("main.rs - chronox")).unwrap();
+        db.insert(&seg("Inbox")).unwrap();
+        db.set_day_validated("2026-11-01", Some(1)).unwrap();
+
+        // 30 days later: kept.
+        assert_eq!(purge_old_titles(&db, NaiveDate::from_ymd_opt(2026, 12, 1).unwrap()).unwrap(), 0);
+        // 31 days later: deleted, the recognized project frozen.
+        assert_eq!(purge_old_titles(&db, NaiveDate::from_ymd_opt(2026, 12, 2).unwrap()).unwrap(), 2);
+        let rows = db.segments_between(from, from + 86_400_000).unwrap();
+        assert!(rows.iter().all(|r| r.title.is_none()));
+        assert_eq!(rows.iter().map(|r| r.title_project_id).collect::<Vec<_>>(), vec![Some(p.id), None]);
+        // Nothing left to do.
+        assert_eq!(purge_old_titles(&db, NaiveDate::from_ymd_opt(2026, 12, 2).unwrap()).unwrap(), 0);
+    }
 }

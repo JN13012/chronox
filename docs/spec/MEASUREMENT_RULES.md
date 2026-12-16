@@ -98,7 +98,8 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 | Donnée | Capturée | Remarque |
 |---|---|---|
 | Application au premier plan (exécutable, nom) | Oui | Base de l'attribution |
-| Titre de la fenêtre | Oui, désactivable | Souvent le fichier, le projet, l'onglet |
+| Titre de la fenêtre | Oui, désactivable ; supprimé 30 jours après la validation du jour (le projet reconnu est figé) | Souvent le fichier, le projet, l'onglet |
+| Domaine de la page (navigateurs) | Oui, lu quand le titre change | Jamais l'URL : elle est réduite en mémoire puis jetée |
 | Dépôt Git / dossier courant | Si identifiable | Pour les IDE et terminaux |
 | Activité des dossiers déclarés d'un projet | Oui : la minute et le projet | Jamais le nom, le chemin ni le contenu d'un fichier |
 | Commits Git des dépôts choisis | Oui, lecture locale | Pour le daily report |

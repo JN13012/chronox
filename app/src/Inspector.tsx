@@ -197,7 +197,9 @@ export default function Inspector(props: {
                       </span>
                       <span className="dur">{formatDuration(seg.durationUs)}</span>
                       <span className="app-name">{segLabel(seg)}</span>
-                      <span className="title">{seg.title ?? ""}</span>
+                      <span className="title">
+                        {seg.domain && <span className="tag">{seg.domain}</span>} {seg.title ?? ""}
+                      </span>
                       {seg.call ? <span className="tag">appel</span> : !seg.active && <span className="tag">inactif</span>}
                     </li>
                   ))}

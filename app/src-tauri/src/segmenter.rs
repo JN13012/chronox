@@ -20,7 +20,7 @@ pub const MAX_CLOCK_DIVERGENCE_US: i64 = 2_000_000;
 /// counted, the segment is split and earlier dates are never rewritten.
 pub const EPOCH_DIVERGENCE_US: i64 = 50_000;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Context {
     /// Executable file name (no path), empty when no window is in front.
     pub exe: String,
@@ -33,6 +33,10 @@ pub struct Context {
     /// Excluded application or private mode: time is kept, the application
     /// and title are not (`exe` empty, `title` None).
     pub private: bool,
+    /// Host of the page shown by a browser, never the URL.
+    pub domain: Option<String>,
+    /// Project whose declared site matched the address at capture time.
+    pub site_project: Option<i64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -64,6 +68,9 @@ pub struct Observation {
     /// Time since the last keyboard/mouse input, microseconds.
     pub idle_us: u64,
     pub state: State,
+    /// Browser address bar, in memory only: reduced to a domain and a
+    /// matched site, then dropped before anything is stored.
+    pub address: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -202,6 +209,7 @@ mod tests {
             active,
             call: false,
             private: false,
+            ..Default::default()
         })
     }
 
@@ -211,6 +219,7 @@ mod tests {
             utc_ms: T0_MS + (sec * 1000) as i64,
             idle_us: 0,
             state,
+            address: None,
         }
     }
 
@@ -305,6 +314,7 @@ mod tests {
             active: true,
             call: true,
             private: false,
+            ..Default::default()
         });
         run(&mut seg, 0, 1800, call);
         let changes = seg.observe(&obs_idle(1801, 1700, ctx("Teams.exe", "", false)));
@@ -424,7 +434,7 @@ mod tests {
                 _ => ctx("Code.exe", "a.rs", true),
             };
             let idle = if i % 7 == 0 { 400 * S } else { 0 };
-            let o = Observation { mono_us: mono, utc_ms: utc, idle_us: idle, state };
+            let o = Observation { mono_us: mono, utc_ms: utc, idle_us: idle, state, address: None };
             for c in seg.observe(&o) {
                 if let Change::Closed(s) = c {
                     segments.push(s);

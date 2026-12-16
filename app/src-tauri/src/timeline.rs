@@ -79,6 +79,9 @@ mod tests {
             active,
             call: false,
             private: false,
+            domain: None,
+            site_project_id: None,
+            title_project_id: None,
         }
     }
 

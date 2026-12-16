@@ -10,7 +10,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 7;
+pub const SCHEMA_VERSION: i32 = 8;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -67,6 +67,12 @@ pub struct StoredSegment {
     pub active: bool,
     pub call: bool,
     pub private: bool,
+    /// Host of the browser page, never the URL.
+    pub domain: Option<String>,
+    /// Project whose declared site matched at capture time.
+    pub site_project_id: Option<i64>,
+    /// Project the title made recognizable, frozen when the title was deleted.
+    pub title_project_id: Option<i64>,
 }
 
 pub struct Storage {
@@ -209,13 +215,25 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 8 {
+            // Browser domain and matched site; project frozen when the title
+            // is deleted (30 days after validation, decision 003).
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE segments ADD COLUMN domain TEXT;
+                 ALTER TABLE segments ADD COLUMN site_project_id INTEGER;
+                 ALTER TABLE segments ADD COLUMN title_project_id INTEGER;
+                 PRAGMA user_version = 8;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
     pub fn insert(&self, seg: &Segment) -> Result<i64> {
         self.conn.execute(
-            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private, domain, site_project_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
             params![
                 seg.start_utc_ms,
                 seg.end_utc_ms,
@@ -225,6 +243,8 @@ impl Storage {
                 seg.context.active,
                 seg.context.call,
                 seg.context.private,
+                seg.context.domain,
+                seg.context.site_project,
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -244,7 +264,8 @@ impl Storage {
     /// Segments overlapping `[from_utc_ms, to_utc_ms)`, oldest first.
     pub fn segments_between(&self, from_utc_ms: i64, to_utc_ms: i64) -> Result<Vec<StoredSegment>> {
         let mut stmt = self.conn.prepare(
-            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private
+            "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private,
+                    domain, site_project_id, title_project_id
              FROM segments
              WHERE start_utc_ms < ?2 AND end_utc_ms >= ?1
              ORDER BY start_utc_ms, id",
@@ -260,6 +281,9 @@ impl Storage {
                 active: r.get(6)?,
                 call: r.get(7)?,
                 private: r.get(8)?,
+                domain: r.get(9)?,
+                site_project_id: r.get(10)?,
+                title_project_id: r.get(11)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -435,6 +459,27 @@ impl Storage {
         Ok(())
     }
 
+    /// Validated days strictly before `day`, oldest first.
+    pub fn validated_days_before(&self, day: &str) -> Result<Vec<String>> {
+        let mut stmt = self.conn.prepare("SELECT day FROM day_reviews WHERE day < ?1 ORDER BY day")?;
+        let rows = stmt.query_map(params![day], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Deletes segment titles, keeping the project each one made
+    /// recognizable: (segment id, project).
+    pub fn freeze_titles(&self, frozen: &[(i64, Option<i64>)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare_cached("UPDATE segments SET title = NULL, title_project_id = ?2 WHERE id = ?1")?;
+            for (id, project) in frozen {
+                stmt.execute(params![id, project])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Validated days, most recent first.
     pub fn validated_days(&self, limit: usize) -> Result<Vec<String>> {
         let mut stmt = self
@@ -483,6 +528,8 @@ impl StoredSegment {
             active: self.active,
             call: self.call,
             private: self.private,
+            domain: self.domain.clone(),
+            site_project: self.site_project_id,
         }
     }
 }
@@ -502,6 +549,7 @@ mod tests {
                 active,
                 call: false,
                 private: false,
+                ..Default::default()
             },
         }
     }
@@ -573,6 +621,12 @@ mod tests {
         assert_eq!(db.manual_entries("2026-12-16").unwrap().len(), 1);
         db.delete_manual_entry("2026-12-16", id).unwrap();
         assert!(db.manual_entries("2026-12-16").unwrap().is_empty());
+
+        let seg_id = db.insert(&seg(0, 10, true)).unwrap();
+        db.freeze_titles(&[(seg_id, Some(p.id))]).unwrap();
+        let frozen = &db.segments_between(0, 100).unwrap()[0];
+        assert_eq!((frozen.title.as_deref(), frozen.title_project_id), (None, Some(p.id)));
+        assert_eq!(db.validated_days_before("2026-12-15").unwrap(), vec!["2026-12-14"]);
 
         db.add_folder_activity(&[(p.id, 60_000), (p.id, 120_000)]).unwrap();
         db.add_folder_activity(&[(p.id, 60_000)]).unwrap();

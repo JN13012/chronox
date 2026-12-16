@@ -204,7 +204,7 @@ pub struct ReviewInput<'a> {
 #[derive(Debug, Clone, PartialEq)]
 enum PieceKind {
     Recognized(i64),
-    Unrecognized { exe: String, call: bool },
+    Unrecognized { exe: String, call: bool, domain: Option<String> },
     Private,
     Inactive,
 }
@@ -224,6 +224,7 @@ struct Draft {
     us: u64,
     call_us: u64,
     exes: HashMap<String, u64>,
+    domains: HashMap<String, u64>,
 }
 
 impl Draft {
@@ -235,6 +236,9 @@ impl Draft {
         for (exe, us) in other.exes {
             *self.exes.entry(exe).or_default() += us;
         }
+        for (domain, us) in other.domains {
+            *self.domains.entry(domain).or_default() += us;
+        }
     }
 
     /// Applications by decreasing time.
@@ -243,6 +247,23 @@ impl Draft {
         v.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
         v
     }
+}
+
+/// Project of a stored segment: keyword in its title, else the project its
+/// deleted title made recognizable, else its matched site, else a host-only
+/// site covering its domain.
+pub fn recognize_segment(projects: &[Project], seg: &StoredSegment) -> Option<i64> {
+    let known = |id: i64| projects.iter().any(|p| p.id == id).then_some(id);
+    recognize(projects, seg.title.as_deref())
+        .or_else(|| seg.title_project_id.and_then(known))
+        .or_else(|| seg.site_project_id.and_then(known))
+        .or_else(|| {
+            let domain = seg.domain.as_deref()?;
+            projects
+                .iter()
+                .find(|p| p.sites.iter().any(|s| crate::projects::site_covers_domain(s, domain)))
+                .map(|p| p.id)
+        })
 }
 
 /// Project whose keyword appears in the title; the longest keyword wins.
@@ -281,10 +302,10 @@ fn pieces(input: &ReviewInput) -> Vec<Piece> {
                 PieceKind::Private
             } else if !seg.active {
                 PieceKind::Inactive
-            } else if let Some(id) = recognize(input.projects, seg.title.as_deref()) {
+            } else if let Some(id) = recognize_segment(input.projects, seg) {
                 PieceKind::Recognized(id)
             } else {
-                PieceKind::Unrecognized { exe: seg.exe.clone(), call: seg.call }
+                PieceKind::Unrecognized { exe: seg.exe.clone(), call: seg.call, domain: seg.domain.clone() }
             };
             Some(Piece { start, end: end.max(start), us, kind })
         })
@@ -300,7 +321,7 @@ fn active_drafts(pieces: &[Piece]) -> Vec<Draft> {
     let mut other_us: u64 = 0;
     for p in pieces {
         match &p.kind {
-            PieceKind::Unrecognized { exe, call } => {
+            PieceKind::Unrecognized { exe, call, domain } => {
                 if let Some(d) = cur.take() {
                     if p.start - d.end >= CUT_GAP_MS || other_us >= CUT_OTHER_US {
                         drafts.push(d);
@@ -314,6 +335,7 @@ fn active_drafts(pieces: &[Piece]) -> Vec<Draft> {
                     us: 0,
                     call_us: 0,
                     exes: HashMap::new(),
+                    domains: HashMap::new(),
                 });
                 d.end = d.end.max(p.end);
                 d.us += p.us;
@@ -321,6 +343,9 @@ fn active_drafts(pieces: &[Piece]) -> Vec<Draft> {
                     d.call_us += p.us;
                 }
                 *d.exes.entry(exe.clone()).or_default() += p.us;
+                if let Some(domain) = domain {
+                    *d.domains.entry(domain.clone()).or_default() += p.us;
+                }
                 other_us = 0;
             }
             PieceKind::Recognized(_) | PieceKind::Private => other_us += p.us,
@@ -509,6 +534,13 @@ fn active_hint(d: &Draft) -> String {
             }
         }
     };
+    // The main site, when one holds half of the range: grouped, never a list.
+    if let Some((domain, us)) = d.domains.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
+        && us * 2 >= d.us
+    {
+        hint.push_str(" · ");
+        hint.push_str(domain);
+    }
     if d.call_us * 10 >= d.us * 3 {
         hint.push_str(" · appel");
     }
@@ -704,7 +736,7 @@ pub fn add_source_stats(
         let us = clipped_duration_us(seg, from, to);
         let entry = stats.entry(seg.exe.to_lowercase()).or_default();
         entry.0 += us;
-        if recognize(projects, seg.title.as_deref()).is_some() {
+        if recognize_segment(projects, seg).is_some() {
             entry.1 += us;
         }
     }
@@ -751,6 +783,9 @@ mod tests {
             active,
             call: false,
             private: false,
+            domain: None,
+            site_project_id: None,
+            title_project_id: None,
         }
     }
 
@@ -979,6 +1014,34 @@ mod tests {
         let s = build(&[(2, 5 * M), (2, 6 * M), (2, 20 * M), (1, 40 * M)]);
         assert_eq!(s.target, Target::Project { id: 2 });
         assert_eq!(s.reason, "fichiers du projet Alpha modifiés pendant cette plage");
+    }
+
+    #[test]
+    fn domains_sites_and_frozen_titles_are_recognized() {
+        let mut p = projects();
+        p[1].sites = vec!["figma.com".into()];
+        let mut frozen = seg(0, 10, "Code.exe", "", true);
+        frozen.title = None;
+        frozen.title_project_id = Some(1);
+        let mut site = seg(10, 20, "chrome.exe", "PR", true);
+        site.site_project_id = Some(1);
+        let mut domain = seg(20, 30, "chrome.exe", "Design", true);
+        domain.domain = Some("www.figma.com".into());
+        let mut gone = seg(30, 40, "chrome.exe", "x", true);
+        gone.title_project_id = Some(99); // deleted project: ignored
+        assert_eq!(recognize_segment(&p, &frozen), Some(1));
+        assert_eq!(recognize_segment(&p, &site), Some(1));
+        assert_eq!(recognize_segment(&p, &domain), Some(2));
+        assert_eq!(recognize_segment(&p, &gone), None);
+    }
+
+    #[test]
+    fn main_site_appears_in_the_hint() {
+        let mut a = seg(0, 20, "chrome.exe", "Inbox", true);
+        a.domain = Some("mail.google.com".into());
+        let b = seg(20, 25, "Code.exe", "notes", true);
+        let r = review(&[a, b], &[], &[]);
+        assert_eq!(r.items[0].hint, "Surtout chrome · mail.google.com");
     }
 
     #[test]

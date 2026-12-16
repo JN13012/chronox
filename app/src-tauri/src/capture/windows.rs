@@ -1,6 +1,7 @@
 //! Windows capture through Win32 APIs.
 
 use windows::Win32::Foundation::{CloseHandle, HWND};
+use windows::Win32::System::Com::{COINIT_MULTITHREADED, CoInitializeEx};
 use windows::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW,
     WTSQuerySessionInformationW, WTSSessionInfoEx,
@@ -17,6 +18,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PWSTR;
 
+use super::browser::{AddressBarReader, is_browser};
 use super::input::InputClock;
 use crate::privacy::sanitize_title;
 use crate::segmenter::{Context, Observation, State, Unavailable};
@@ -24,6 +26,9 @@ use crate::segmenter::{Context, Observation, State, Unavailable};
 /// `WTSINFOEX_LEVEL1_W::SessionFlags` value for a locked session (Windows 8+).
 const WTS_SESSIONSTATE_LOCK: i32 = 0;
 const WTS_SESSIONSTATE_UNLOCK: i32 = 1;
+
+/// (window, title, address) of the last address-bar read.
+type AddressRead = (isize, Option<String>, Option<String>);
 
 /// Spec §11: a reading slower than this is rejected as doubtful.
 const SLOW_READ_US: u64 = 100_000;
@@ -34,12 +39,17 @@ const CALL_CHECK_EVERY: u32 = 2;
 thread_local! {
     static CALL_CACHE: std::cell::Cell<(u32, bool)> = const { std::cell::Cell::new((0, false)) };
     static INPUT: std::cell::RefCell<InputClock> = std::cell::RefCell::new(InputClock::new());
+    /// Address bar reader, created on first use (`None` inside: unavailable).
+    static READER: std::cell::OnceCell<Option<AddressBarReader>> = const { std::cell::OnceCell::new() };
+    /// Last address read, for the same window and title.
+    static LAST_ADDRESS: std::cell::RefCell<Option<AddressRead>> = const { std::cell::RefCell::new(None) };
 }
 
 pub fn observe(idle_threshold_ms: u64) -> Observation {
     let mono_us = unbiased_time_us();
     let utc_ms = chrono::Utc::now().timestamp_millis();
     let idle = idle_ms();
+    let mut browser_window = None;
     let state = if super::power::suspended() {
         State::Unavailable(Unavailable::Suspended)
     } else if super::power::display_off() {
@@ -49,7 +59,10 @@ pub fn observe(idle_threshold_ms: u64) -> Observation {
             Some(true) => State::Unavailable(Unavailable::Locked),
             None => State::Unavailable(Unavailable::SessionUnknown),
             Some(false) => {
-                let (exe, title) = foreground();
+                let (hwnd, exe, title) = foreground();
+                if is_browser(&exe) {
+                    browser_window = hwnd.map(|h| (h, title.clone()));
+                }
                 let call = call_in_progress();
                 State::Present(Context {
                     exe,
@@ -57,6 +70,7 @@ pub fn observe(idle_threshold_ms: u64) -> Observation {
                     active: call || idle < idle_threshold_ms,
                     call,
                     private: false,
+                    ..Default::default()
                 })
             }
         }
@@ -67,11 +81,18 @@ pub fn observe(idle_threshold_ms: u64) -> Observation {
     } else {
         state
     };
+    // Read after the slow-read check: the first read of a browser can take
+    // ~100 ms. Only when the window or its title changed.
+    let address = match (&state, browser_window) {
+        (State::Present(_), Some((hwnd, title))) => browser_address(hwnd, title),
+        _ => None,
+    };
     Observation {
         mono_us,
         utc_ms,
         idle_us: idle.saturating_mul(1000),
         state,
+        address,
     }
 }
 
@@ -148,17 +169,40 @@ fn idle_ms() -> u64 {
     INPUT.with(|c| c.borrow_mut().read(uptime_ms, info.dwTime).0)
 }
 
-/// Executable file name and sanitized title of the foreground window.
-fn foreground() -> (String, Option<String>) {
+/// Foreground window, its executable file name and sanitized title.
+fn foreground() -> (Option<HWND>, String, Option<String>) {
     // SAFETY: Win32 calls on a window handle that may vanish at any time;
     // every failure yields an empty value.
     unsafe {
         let hwnd = GetForegroundWindow();
         if hwnd.0.is_null() {
-            return (String::new(), None);
+            return (None, String::new(), None);
         }
-        (exe_name(hwnd), window_title(hwnd))
+        (Some(hwnd), exe_name(hwnd), window_title(hwnd))
     }
+}
+
+/// Address bar of a browser window, read again only when the window or its
+/// title changed. Kept in memory only.
+fn browser_address(hwnd: HWND, title: Option<String>) -> Option<String> {
+    let key = hwnd.0 as isize;
+    if let Some((h, t, address)) = LAST_ADDRESS.with(|c| c.borrow().clone())
+        && h == key
+        && t == title
+    {
+        return address;
+    }
+    let address = READER.with(|r| {
+        r.get_or_init(|| {
+            // SAFETY: initializes COM for this (capture) thread once.
+            let _ = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
+            AddressBarReader::new().ok()
+        })
+        .as_ref()
+        .and_then(|reader| reader.address(hwnd))
+    });
+    LAST_ADDRESS.with(|c| *c.borrow_mut() = Some((key, title, address.clone())));
+    address
 }
 
 unsafe fn window_title(hwnd: HWND) -> Option<String> {

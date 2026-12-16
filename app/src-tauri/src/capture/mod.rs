@@ -4,7 +4,6 @@
 //! last input. Never keys, clicks, mouse positions, content or screenshots.
 
 #[cfg(windows)]
-#[allow(dead_code)] // wired into the capture once measured (spec §4.3)
 mod browser;
 #[cfg(windows)]
 mod devices;
@@ -32,6 +31,7 @@ pub fn observe(_idle_threshold_ms: u64) -> crate::segmenter::Observation {
         utc_ms: chrono::Utc::now().timestamp_millis(),
         idle_us: 0,
         state: State::Unavailable(Unavailable::SessionUnknown),
+        address: None,
     }
 }
 

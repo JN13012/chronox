@@ -56,9 +56,10 @@ feuille de temps.
 
 ## Questions ouvertes (étape 3)
 
-- **Conservation des titres bruts.** Faut-il les supprimer une fois la
-  journée validée, après un délai réglable, en ne gardant que les blocs et
-  les totaux ?
+- ~~**Conservation des titres bruts.**~~ **Tranché le 16 décembre 2026** :
+  les titres d'une journée validée sont supprimés 30 jours après. Le projet
+  qu'ils faisaient reconnaître est figé avant, pour que la feuille de temps
+  ne change pas.
 - **Assistants IA, comme l'app Claude, qui couvrent plusieurs projets.**
   Pistes : classer par proximité dans le temps avec l'autre application
   utilisée, ou utiliser l'activité des dossiers de projet déclarés
