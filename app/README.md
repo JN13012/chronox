@@ -35,6 +35,9 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   jours après la validation du jour.
 - Activité des dossiers déclarés : minute et projet seulement, pour suggérer
   un projet (dossiers `.git`, `node_modules`, `target`… ignorés).
+- Daily report sous la feuille de temps validée : brouillon (temps par
+  projet, tes commits du jour dans les dépôts des dossiers déclarés, appels),
+  modifiable, enregistré, copié en un clic. Rien n'est envoyé.
 - Écran « Mesure brute » : temps de session, temps actif, par application,
   liste des segments, part non reconnue par application (7 jours validés).
 

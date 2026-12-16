@@ -145,3 +145,12 @@ export const addManualEntry = (day: string, startUtcMs: number, endUtcMs: number
   invoke<Review>("add_manual_entry", { day, startUtcMs, endUtcMs, projectId });
 export const deleteManualEntry = (day: string, id: number) => invoke<Review>("delete_manual_entry", { day, id });
 export const getSourceStats = () => invoke<SourceReport>("get_source_stats");
+
+export interface DailyReport {
+  draft: string;
+  saved: string | null;
+  notes: string[];
+}
+
+export const getDailyReport = (day: string) => invoke<DailyReport>("get_daily_report", { day });
+export const saveDailyReport = (day: string, text: string) => invoke<void>("save_daily_report", { day, text });

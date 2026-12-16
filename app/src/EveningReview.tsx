@@ -9,7 +9,9 @@ import {
   assignItem,
   createProject,
   deleteManualEntry,
+  getDailyReport,
   getReview,
+  saveDailyReport,
   reopenDay,
   setProjectDetails,
   validateDay,
@@ -173,7 +175,10 @@ export default function EveningReview({ onError }: { onError: (e: string | null)
           <Frieze review={r} projects={projects} />
 
           {r.validatedUtcMs !== null ? (
-            <TimeSheet review={r} />
+            <>
+              <TimeSheet review={r} />
+              <DailyReportCard day={day} onError={onError} />
+            </>
           ) : (
             <div className="review-columns">
               <div className="review-list">
@@ -700,6 +705,97 @@ function ManualTime(props: {
           </button>
         </div>
       )}
+    </section>
+  );
+}
+
+function DailyReportCard({ day, onError }: { day: string; onError: (e: string | null) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [text, setText] = useState("");
+  const [saved, setSaved] = useState<string | null>(null);
+  const [notes, setNotes] = useState<string[]>([]);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    setDraft(null);
+    getDailyReport(day).then(
+      (r) => {
+        setDraft(r.draft);
+        setSaved(r.saved);
+        setText(r.saved ?? r.draft);
+        setNotes(r.notes);
+        setStatus("");
+      },
+      (e) => onError(String(e)),
+    );
+  }, [day, onError]);
+
+  if (draft === null) return <p className="hint">Préparation du daily report…</p>;
+
+  const save = async () => {
+    try {
+      await saveDailyReport(day, text);
+      setSaved(text);
+      setStatus("Enregistré");
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus("Copié : colle-le dans Slack, Teams ou un e-mail");
+    } catch (e) {
+      onError(`Copie impossible : ${e}`);
+    }
+  };
+  const dirty = text !== (saved ?? draft);
+
+  return (
+    <section className="sheet report">
+      <h2>Daily report</h2>
+      <p className="hint">
+        Brouillon tiré de la feuille de temps, de tes commits dans les dossiers déclarés et des appels. Modifie-le
+        librement : rien n'est envoyé, tu le copies où tu veux.
+      </p>
+      <label htmlFor={`report-${day}`} className="sr-only">
+        Texte du daily report
+      </label>
+      <textarea
+        id={`report-${day}`}
+        value={text}
+        rows={Math.min(24, Math.max(8, text.split("\n").length + 1))}
+        onChange={(e) => {
+          setText(e.target.value);
+          setStatus("");
+        }}
+      />
+      {notes.length > 0 && (
+        <ul className="notes">
+          {notes.map((n) => (
+            <li key={n}>{n}</li>
+          ))}
+        </ul>
+      )}
+      <div className="actions">
+        <button className="primary" onClick={copy}>
+          Copier
+        </button>
+        <button disabled={!dirty} onClick={save}>
+          Enregistrer
+        </button>
+        <button
+          disabled={text === draft}
+          onClick={() => {
+            setText(draft);
+            setStatus("Brouillon régénéré, pas encore enregistré");
+          }}
+        >
+          Repartir du brouillon
+        </button>
+        {status && <span className="hint">{status}</span>}
+        {!status && saved !== null && !dirty && <span className="hint">Version enregistrée</span>}
+      </div>
     </section>
   );
 }

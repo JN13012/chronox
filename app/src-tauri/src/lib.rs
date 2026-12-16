@@ -6,9 +6,11 @@
 mod autostart;
 mod capture;
 mod folders;
+mod git;
 mod privacy;
 mod projects;
 mod recorder;
+mod report;
 mod review;
 mod segmenter;
 mod storage;
@@ -399,6 +401,82 @@ fn delete_manual_entry(day: String, id: i64, core: tauri::State<'_, Arc<Core>>) 
     })
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct DailyReport {
+    /// Generated from the day's data.
+    draft: String,
+    /// The user's edited text, if saved.
+    saved: Option<String>,
+    /// What could not be read (a folder outside Git, git missing…).
+    notes: Vec<String>,
+}
+
+#[tauri::command]
+fn get_daily_report(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<DailyReport, String> {
+    let date = parse_day(&day)?;
+    // Read what is stored, then run git without holding the database.
+    let (review, projects, call_us, saved) = with_storage(&core, |s| {
+        let err = |e: storage::StorageError| e.to_string();
+        let review = load_review(s, &day)?;
+        let projects = s.projects().map_err(err)?;
+        let call_us: u64 = s
+            .segments_between(review.day_start_utc_ms, review.day_end_utc_ms)
+            .map_err(err)?
+            .iter()
+            .filter(|seg| seg.call && !seg.private)
+            .map(|seg| timeline::clipped_duration_us(seg, review.day_start_utc_ms, review.day_end_utc_ms))
+            .sum();
+        Ok((review, projects, call_us, s.daily_report(&day).map_err(err)?))
+    })?;
+
+    let mut notes = Vec::new();
+    let mut seen_repos: Vec<String> = Vec::new();
+    let mut lines: Vec<report::ProjectLine> = Vec::new();
+    for total in review.totals.iter().filter(|t| t.total_us >= 60_000_000) {
+        let mut commits: Vec<git::Commit> = Vec::new();
+        let folders = projects.iter().find(|p| p.id == total.project.id).map(|p| p.folders.clone()).unwrap_or_default();
+        for folder in folders {
+            let Some(root) = git::repo_root(std::path::Path::new(&folder)) else {
+                notes.push(format!("{} : dossier hors dépôt Git ou git absent", total.project.name));
+                continue;
+            };
+            if seen_repos.contains(&root) {
+                continue;
+            }
+            seen_repos.push(root.clone());
+            match git::own_commits(std::path::Path::new(&root), review.day_start_utc_ms, review.day_end_utc_ms) {
+                Ok(c) => commits.extend(c),
+                Err(e) => notes.push(format!("{} : {e}", total.project.name)),
+            }
+        }
+        commits.sort_by_key(|c| c.author_utc_ms);
+        lines.push(report::ProjectLine {
+            name: total.project.name.clone(),
+            total_us: total.total_us,
+            commits: commits.into_iter().map(|c| c.subject).collect(),
+        });
+    }
+    let draft = report::draft(&report::ReportInput {
+        day: date,
+        projects: lines,
+        call_us,
+        unassigned_us: review.unassigned_us,
+    });
+    Ok(DailyReport { draft, saved, notes })
+}
+
+/// Saves the edited report; an empty text goes back to the generated draft.
+#[tauri::command]
+fn save_daily_report(day: String, text: String, core: tauri::State<'_, Arc<Core>>) -> Result<(), String> {
+    parse_day(&day)?;
+    let text = text.trim_end();
+    with_storage(&core, |s| {
+        s.set_daily_report(&day, (!text.is_empty()).then_some(text), Local::now().timestamp_millis())
+            .map_err(|e| e.to_string())
+    })
+}
+
 /// Validated days used to measure what keywords leave unrecognized.
 const SOURCE_STATS_DAYS: usize = 7;
 
@@ -680,7 +758,9 @@ pub fn run() {
             reopen_day,
             add_manual_entry,
             delete_manual_entry,
-            get_source_stats
+            get_source_stats,
+            get_daily_report,
+            save_daily_report
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");

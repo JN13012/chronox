@@ -10,7 +10,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 8;
+pub const SCHEMA_VERSION: i32 = 9;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -224,6 +224,19 @@ impl Storage {
                  ALTER TABLE segments ADD COLUMN site_project_id INTEGER;
                  ALTER TABLE segments ADD COLUMN title_project_id INTEGER;
                  PRAGMA user_version = 8;",
+            )?;
+            tx.commit()?;
+        }
+        if version < 9 {
+            // Daily report text as edited by the user.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE daily_reports (
+                     day TEXT PRIMARY KEY,
+                     text TEXT NOT NULL,
+                     updated_utc_ms INTEGER NOT NULL
+                 );
+                 PRAGMA user_version = 9;",
             )?;
             tx.commit()?;
         }
@@ -480,6 +493,28 @@ impl Storage {
         Ok(())
     }
 
+    pub fn daily_report(&self, day: &str) -> Result<Option<String>> {
+        let mut stmt = self.conn.prepare_cached("SELECT text FROM daily_reports WHERE day = ?1")?;
+        let mut rows = stmt.query(params![day])?;
+        Ok(match rows.next()? {
+            Some(row) => Some(row.get(0)?),
+            None => None,
+        })
+    }
+
+    /// Stores the edited report; `None` goes back to the generated draft.
+    pub fn set_daily_report(&self, day: &str, text: Option<&str>, now_utc_ms: i64) -> Result<()> {
+        match text {
+            Some(t) => self.conn.execute(
+                "INSERT INTO daily_reports (day, text, updated_utc_ms) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (day) DO UPDATE SET text = excluded.text, updated_utc_ms = excluded.updated_utc_ms",
+                params![day, t, now_utc_ms],
+            )?,
+            None => self.conn.execute("DELETE FROM daily_reports WHERE day = ?1", params![day])?,
+        };
+        Ok(())
+    }
+
     /// Validated days, most recent first.
     pub fn validated_days(&self, limit: usize) -> Result<Vec<String>> {
         let mut stmt = self
@@ -611,6 +646,11 @@ mod tests {
         assert_eq!(db.day_validated("2026-12-16").unwrap(), Some(42));
         db.set_day_validated("2026-12-16", None).unwrap();
         assert_eq!(db.day_validated("2026-12-16").unwrap(), None);
+        db.set_daily_report("2026-12-16", Some("v1"), 1).unwrap();
+        db.set_daily_report("2026-12-16", Some("v2"), 2).unwrap();
+        assert_eq!(db.daily_report("2026-12-16").unwrap().as_deref(), Some("v2"));
+        db.set_daily_report("2026-12-16", None, 3).unwrap();
+        assert_eq!(db.daily_report("2026-12-16").unwrap(), None);
         db.set_day_validated("2026-12-14", Some(1)).unwrap();
         db.set_day_validated("2026-12-15", Some(1)).unwrap();
         assert_eq!(db.validated_days(1).unwrap(), vec!["2026-12-15"]);
