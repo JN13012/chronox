@@ -6,6 +6,7 @@
 mod autostart;
 mod capture;
 mod privacy;
+mod projects;
 mod recorder;
 mod review;
 mod segmenter;
@@ -246,20 +247,34 @@ fn create_project(name: String, core: tauri::State<'_, Arc<Core>>) -> Result<Pro
     })
 }
 
+/// Replaces what identifies a project. Folders must exist; sites are
+/// reduced to a host and an optional path prefix.
 #[tauri::command]
-fn set_project_keywords(
+fn set_project_details(
     id: i64,
     keywords: Vec<String>,
+    folders: Vec<String>,
+    sites: Vec<String>,
     core: tauri::State<'_, Arc<Core>>,
 ) -> Result<Vec<Project>, String> {
-    let mut clean: Vec<String> = keywords
+    let keywords = projects::normalize_keywords(&keywords);
+    let (folders, missing) = projects::normalize_folders(&folders);
+    if !missing.is_empty() {
+        return Err(format!("dossier introuvable : {}", missing.join(", ")));
+    }
+    let bad_sites: Vec<&String> = sites
         .iter()
-        .map(|k| k.trim().to_string())
-        .filter(|k| !k.is_empty())
+        .filter(|s| !s.trim().is_empty() && projects::normalize_site(s).is_none())
         .collect();
-    clean.dedup_by(|a, b| a.eq_ignore_ascii_case(b));
+    if !bad_sites.is_empty() {
+        return Err(format!(
+            "site non reconnu (attendu : domaine, ex. github.com/equipe/projet) : {}",
+            bad_sites.iter().map(|s| s.as_str()).collect::<Vec<_>>().join(", ")
+        ));
+    }
+    let sites = projects::normalize_sites(&sites);
     with_storage(&core, |s| {
-        s.set_project_keywords(id, &clean).map_err(|e| e.to_string())?;
+        s.set_project_details(id, &keywords, &folders, &sites).map_err(|e| e.to_string())?;
         s.projects().map_err(|e| e.to_string())
     })
 }
@@ -563,7 +578,7 @@ pub fn run() {
             assign_item,
             accept_suggestions,
             create_project,
-            set_project_keywords,
+            set_project_details,
             validate_day,
             reopen_day,
             add_manual_entry,

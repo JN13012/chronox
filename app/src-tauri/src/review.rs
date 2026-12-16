@@ -32,13 +32,17 @@ pub const PROJECT_COLORS: [&str; 8] = [
     "#2F5FD0", "#C46A12", "#1F8A70", "#7A4FC9", "#B8336A", "#4A6B8A", "#8A6D1F", "#2E7D9A",
 ];
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Project {
     pub id: i64,
     pub name: String,
     pub color: String,
     pub keywords: Vec<String>,
+    /// Declared folders (absolute paths), for folder activity.
+    pub folders: Vec<String>,
+    /// Declared sites: a host, optionally followed by a path prefix.
+    pub sites: Vec<String>,
 }
 
 impl Project {
@@ -730,8 +734,8 @@ mod tests {
 
     fn projects() -> Vec<Project> {
         vec![
-            Project { id: 1, name: "Chronox".into(), color: "#000".into(), keywords: vec!["chronox".into()] },
-            Project { id: 2, name: "Alpha".into(), color: "#111".into(), keywords: vec!["alpha".into(), "alpha-site".into()] },
+            Project { id: 1, name: "Chronox".into(), color: "#000".into(), keywords: vec!["chronox".into()], ..Default::default() },
+            Project { id: 2, name: "Alpha".into(), color: "#111".into(), keywords: vec!["alpha".into(), "alpha-site".into()], ..Default::default() },
         ]
     }
 
@@ -766,7 +770,7 @@ mod tests {
         assert_eq!(recognize(&p, Some("alpha-site chronox")), Some(2));
         assert_eq!(recognize(&p, Some("Boîte de réception")), None);
         assert_eq!(recognize(&p, None), None);
-        let short = vec![Project { id: 3, name: "X".into(), color: "#000".into(), keywords: vec!["ab".into()] }];
+        let short = vec![Project { id: 3, name: "X".into(), color: "#000".into(), keywords: vec!["ab".into()], ..Default::default() }];
         assert_eq!(recognize(&short, Some("about")), None);
     }
 

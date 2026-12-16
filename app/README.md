@@ -27,7 +27,7 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   l'ancienne entrée est migrée au lancement. La désinstallation devra
   supprimer la tâche.
 - Écran « Journée » (étape 3, [spec](../docs/spec/EVENING_REVIEW.md)) :
-  projets à mots-clés, plages et absences à classer en un clic,
+  projets (mots-clés, dossiers, sites), plages et absences à classer en un clic,
   suggestions, temps hors ordinateur, totaux par projet, validation et
   feuille de temps.
 - Écran « Mesure brute » : temps de session, temps actif, par application,

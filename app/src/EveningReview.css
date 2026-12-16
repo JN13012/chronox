@@ -500,3 +500,38 @@ button.primary {
   height: 100%;
   background: #1f8a70;
 }
+
+.project-edit {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.project-edit strong {
+  display: flex;
+  align-items: center;
+}
+
+.project-edit label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--muted);
+}
+
+.project-edit textarea {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 4px 8px;
+  resize: vertical;
+}
+
+.project-edit .actions button {
+  height: 32px;
+}

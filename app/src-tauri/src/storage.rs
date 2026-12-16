@@ -10,7 +10,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 5;
+pub const SCHEMA_VERSION: i32 = 6;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -185,6 +185,16 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 6 {
+            // Folders and sites declared once per project (decision 003).
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE projects ADD COLUMN folders TEXT NOT NULL DEFAULT '[]';
+                 ALTER TABLE projects ADD COLUMN sites TEXT NOT NULL DEFAULT '[]';
+                 PRAGMA user_version = 6;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
@@ -266,14 +276,16 @@ impl Storage {
     pub fn projects(&self) -> Result<Vec<Project>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT id, name, color, keywords FROM projects ORDER BY name COLLATE NOCASE")?;
+            .prepare("SELECT id, name, color, keywords, folders, sites FROM projects ORDER BY name COLLATE NOCASE")?;
+        let list = |s: String| serde_json::from_str::<Vec<String>>(&s).unwrap_or_default();
         let rows = stmt.query_map([], |r| {
-            let keywords: String = r.get(3)?;
             Ok(Project {
                 id: r.get(0)?,
                 name: r.get(1)?,
                 color: r.get(2)?,
-                keywords: serde_json::from_str(&keywords).unwrap_or_default(),
+                keywords: list(r.get(3)?),
+                folders: list(r.get(4)?),
+                sites: list(r.get(5)?),
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -289,13 +301,15 @@ impl Storage {
             name: name.to_string(),
             color: color.to_string(),
             keywords: keywords.to_vec(),
+            ..Default::default()
         })
     }
 
-    pub fn set_project_keywords(&self, id: i64, keywords: &[String]) -> Result<()> {
+    /// Replaces the keywords, folders and sites of a project.
+    pub fn set_project_details(&self, id: i64, keywords: &[String], folders: &[String], sites: &[String]) -> Result<()> {
         self.conn.execute(
-            "UPDATE projects SET keywords = ?2 WHERE id = ?1",
-            params![id, keywords_json(keywords)],
+            "UPDATE projects SET keywords = ?2, folders = ?3, sites = ?4 WHERE id = ?1",
+            params![id, keywords_json(keywords), keywords_json(folders), keywords_json(sites)],
         )?;
         Ok(())
     }
@@ -486,8 +500,12 @@ mod tests {
         let p = db.create_project("Chronox", "#000", &["chronox".into()], 1).unwrap();
         let dup = db.create_project("chronox", "#111", &[], 2).unwrap_err();
         assert!(dup.is_unique_violation());
-        db.set_project_keywords(p.id, &["chronox".into(), "chx".into()]).unwrap();
-        assert_eq!(db.projects().unwrap()[0].keywords, vec!["chronox", "chx"]);
+        db.set_project_details(p.id, &["chronox".into(), "chx".into()], &["C:\\dev\\chronox".into()], &["github.com/x/chronox".into()])
+            .unwrap();
+        let stored = &db.projects().unwrap()[0];
+        assert_eq!(stored.keywords, vec!["chronox", "chx"]);
+        assert_eq!(stored.folders, vec!["C:\\dev\\chronox"]);
+        assert_eq!(stored.sites, vec!["github.com/x/chronox"]);
 
         let a = |s, e, target| Assignment { kind: ItemKind::Active, start_utc_ms: s, end_utc_ms: e, target };
         db.assign("2026-12-16", &a(0, 100, Target::Project { id: p.id }), Some("chrome.exe"), 1).unwrap();

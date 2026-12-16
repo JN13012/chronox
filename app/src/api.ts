@@ -65,6 +65,8 @@ export interface Project {
   name: string;
   color: string;
   keywords: string[];
+  folders: string[];
+  sites: string[];
 }
 
 export type ItemKind = "active" | "absence";
@@ -134,8 +136,8 @@ export const assignItem = (day: string, item: ReviewItem, target: Target) =>
   invoke<Review>("assign_item", { day, kind: item.kind, startUtcMs: item.startUtcMs, target });
 export const acceptSuggestions = (day: string) => invoke<Review>("accept_suggestions", { day });
 export const createProject = (name: string) => invoke<Project>("create_project", { name });
-export const setProjectKeywords = (id: number, keywords: string[]) =>
-  invoke<Project[]>("set_project_keywords", { id, keywords });
+export const setProjectDetails = (id: number, keywords: string[], folders: string[], sites: string[]) =>
+  invoke<Project[]>("set_project_details", { id, keywords, folders, sites });
 export const validateDay = (day: string) => invoke<Review>("validate_day", { day });
 export const reopenDay = (day: string) => invoke<Review>("reopen_day", { day });
 export const addManualEntry = (day: string, startUtcMs: number, endUtcMs: number, projectId: number) =>

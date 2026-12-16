@@ -19,10 +19,12 @@ avant chaque chantier.
 
 ## Chantiers, dans l'ordre proposé
 
-### 4.1 Déclarer dossiers et sites d'un projet
+### 4.1 Déclarer dossiers et sites d'un projet — faite
 
-Préalable aux autres chantiers. Dans « Mots-clés des projets », un projet gagne :
-- des **dossiers** (choisis avec le sélecteur de Windows) ;
+Préalable aux autres chantiers. Dans « Projets : mots-clés, dossiers,
+sites » (écran « Journée »), un projet gagne :
+- des **dossiers** : chemins absolus existants, un par ligne (sélecteur
+  de Windows plus tard) ;
 - des **sites** : un domaine (`figma.com`) ou un domaine suivi d'un début de
   chemin (`github.com/JN13012/chronox`).
 

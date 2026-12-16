@@ -11,7 +11,7 @@ import {
   deleteManualEntry,
   getReview,
   reopenDay,
-  setProjectKeywords,
+  setProjectDetails,
   validateDay,
 } from "./api";
 import { formatDuration, formatHourMinute, localDay } from "./format";
@@ -94,13 +94,15 @@ export default function EveningReview({ onError }: { onError: (e: string | null)
     }
   };
 
-  const updateKeywords = async (id: number, keywords: string[]) => {
+  const updateProject = async (p: ProjectDraft): Promise<boolean> => {
     try {
-      await setProjectKeywords(id, keywords);
+      await setProjectDetails(p.id, p.keywords, p.folders, p.sites);
       setReview(await getReview(day));
       onError(null);
+      return true;
     } catch (e) {
       onError(String(e));
+      return false;
     }
   };
 
@@ -215,7 +217,7 @@ export default function EveningReview({ onError }: { onError: (e: string | null)
                   onCreate={createAndAssign}
                 />
               </div>
-              <Totals review={r} onKeywords={updateKeywords} />
+              <Totals review={r} onProject={updateProject} />
             </div>
           )}
         </>
@@ -422,7 +424,14 @@ function ItemCard(props: GroupProps & { item: ReviewItem }) {
   );
 }
 
-function Totals({ review, onKeywords }: { review: Review; onKeywords: (id: number, k: string[]) => void }) {
+interface ProjectDraft {
+  id: number;
+  keywords: string[];
+  folders: string[];
+  sites: string[];
+}
+
+function Totals({ review, onProject }: { review: Review; onProject: (p: ProjectDraft) => Promise<boolean> }) {
   const shown = review.totals.filter((t) => t.totalUs > 0);
   const max = Math.max(1, ...shown.map((t) => t.totalUs));
   return (
@@ -457,39 +466,83 @@ function Totals({ review, onKeywords }: { review: Review; onKeywords: (id: numbe
         Le temps reconnu par les mots-clés d'un projet est attribué d'office. Seul ce qui reste ambigu apparaît à
         gauche.
       </p>
-      {review.totals.length > 0 && <KeywordEditor totals={review.totals.map((t) => t.project)} onSave={onKeywords} />}
+      {review.totals.length > 0 && <ProjectEditor projects={review.totals.map((t) => t.project)} onSave={onProject} />}
     </aside>
   );
 }
 
-function KeywordEditor({ totals, onSave }: { totals: Project[]; onSave: (id: number, k: string[]) => void }) {
+const splitList = (text: string, separators = /[\n,;]/) =>
+  text
+    .split(separators)
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+function ProjectEditor({ projects, onSave }: { projects: Project[]; onSave: (p: ProjectDraft) => Promise<boolean> }) {
   const [open, setOpen] = useState<number | null>(null);
-  const [draft, setDraft] = useState("");
-  const sorted = [...totals].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const [keywords, setKeywords] = useState("");
+  const [folders, setFolders] = useState("");
+  const [sites, setSites] = useState("");
+  const sorted = [...projects].sort((a, b) => a.name.localeCompare(b.name, "fr"));
+  const edit = (p: Project) => {
+    setKeywords(p.keywords.join(", "));
+    setFolders(p.folders.join("\n"));
+    setSites(p.sites.join("\n"));
+    setOpen(p.id);
+  };
+  const save = async (id: number) => {
+    const ok = await onSave({ id, keywords: splitList(keywords), folders: splitList(folders, /\n/), sites: splitList(sites) });
+    if (ok) setOpen(null);
+  };
+  const summary = (p: Project) => {
+    const parts = [p.keywords.length ? p.keywords.join(", ") : "aucun mot-clé"];
+    if (p.folders.length) parts.push(`${p.folders.length} dossier${p.folders.length > 1 ? "s" : ""}`);
+    if (p.sites.length) parts.push(`${p.sites.length} site${p.sites.length > 1 ? "s" : ""}`);
+    return parts.join(" · ");
+  };
   return (
     <details className="keywords">
-      <summary>Mots-clés des projets</summary>
-      <p className="hint">Un titre de fenêtre qui contient un mot-clé (3 lettres ou plus) est attribué au projet.</p>
+      <summary>Projets : mots-clés, dossiers, sites</summary>
+      <p className="hint">
+        Un titre de fenêtre qui contient un mot-clé (3 lettres ou plus) est attribué au projet. Les dossiers et les
+        sites serviront aux prochaines suggestions ; ils ne sont jamais listés dans un historique.
+      </p>
       {sorted.map((p) =>
         open === p.id ? (
-          <div key={p.id} className="kw-edit">
-            <label htmlFor={`kw-${p.id}`}>{p.name}</label>
-            <input
-              id={`kw-${p.id}`}
-              value={draft}
-              placeholder="séparés par des virgules"
-              onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => e.key === "Escape" && setOpen(null)}
-            />
-            <button
-              className="primary"
-              onClick={() => {
-                onSave(p.id, draft.split(","));
-                setOpen(null);
-              }}
-            >
-              Enregistrer
-            </button>
+          <div key={p.id} className="project-edit">
+            <strong>
+              <i style={{ background: p.color }} />
+              {p.name}
+            </strong>
+            <label>
+              Mots-clés
+              <input value={keywords} placeholder="séparés par des virgules" onChange={(e) => setKeywords(e.target.value)} />
+            </label>
+            <label>
+              Dossiers
+              <textarea
+                rows={2}
+                value={folders}
+                placeholder="un chemin par ligne, ex. C:\Users\moi\projets\site"
+                onChange={(e) => setFolders(e.target.value)}
+              />
+            </label>
+            <label>
+              Sites
+              <textarea
+                rows={2}
+                value={sites}
+                placeholder="un par ligne, ex. github.com/equipe/projet"
+                onChange={(e) => setSites(e.target.value)}
+              />
+            </label>
+            <div className="actions">
+              <button className="primary" onClick={() => save(p.id)}>
+                Enregistrer
+              </button>
+              <button className="link" onClick={() => setOpen(null)}>
+                Annuler
+              </button>
+            </div>
           </div>
         ) : (
           <div key={p.id} className="kw-row">
@@ -497,14 +550,8 @@ function KeywordEditor({ totals, onSave }: { totals: Project[]; onSave: (id: num
               <i style={{ background: p.color }} />
               {p.name}
             </span>
-            <span className="kw-list">{p.keywords.length ? p.keywords.join(", ") : "aucun"}</span>
-            <button
-              className="link"
-              onClick={() => {
-                setDraft(p.keywords.join(", "));
-                setOpen(p.id);
-              }}
-            >
+            <span className="kw-list">{summary(p)}</span>
+            <button className="link" onClick={() => edit(p)}>
               Modifier
             </button>
           </div>
