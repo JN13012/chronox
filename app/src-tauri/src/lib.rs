@@ -5,6 +5,7 @@
 
 mod autostart;
 mod capture;
+mod folders;
 mod privacy;
 mod projects;
 mod recorder;
@@ -56,6 +57,8 @@ struct Core {
     status: Mutex<LiveStatus>,
     /// Lock order: privacy before recorder, never the other way round.
     privacy: Mutex<PrivacySettings>,
+    /// Watches project folders; never locked together with the recorder.
+    folders: Mutex<folders::FolderWatcher>,
     stopping: AtomicBool,
 }
 
@@ -153,6 +156,7 @@ fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
     let history = storage.assignment_history(&since, day).map_err(err)?;
     let validated_utc_ms = storage.day_validated(day).map_err(err)?;
     let manual = storage.manual_entries(day).map_err(err)?;
+    let folder_minutes = storage.folder_activity_between(from, to).map_err(err)?;
     let local_hour = |ms: i64| Local.timestamp_millis_opt(ms).single().map_or(0, |d| d.hour());
     Ok(review::build_review(&review::ReviewInput {
         day: day.to_string(),
@@ -162,6 +166,7 @@ fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
         projects: &projects,
         assignments: &assignments,
         manual: &manual,
+        folder_minutes: &folder_minutes,
         history: &history,
         validated_utc_ms,
         local_hour: &local_hour,
@@ -273,10 +278,37 @@ fn set_project_details(
         ));
     }
     let sites = projects::normalize_sites(&sites);
-    with_storage(&core, |s| {
+    let list = with_storage(&core, |s| {
         s.set_project_details(id, &keywords, &folders, &sites).map_err(|e| e.to_string())?;
         s.projects().map_err(|e| e.to_string())
-    })
+    })?;
+    watch_folders(&core, &list);
+    Ok(list)
+}
+
+/// Watches the folders of these projects, and only those.
+fn watch_folders(core: &Core, projects: &[Project]) {
+    let wanted: Vec<(i64, String)> = projects
+        .iter()
+        .flat_map(|p| p.folders.iter().map(move |f| (p.id, f.clone())))
+        .collect();
+    core.folders.lock().unwrap().sync(&wanted);
+}
+
+/// Seconds between two writes of folder activity.
+const FOLDER_FLUSH_EVERY: u32 = 60;
+
+/// Stores the folder activity noted since the last call, unless a pause of
+/// private mode is running (nothing about that time is kept).
+fn flush_folder_activity(core: &Core, privacy: &PrivacySettings, now_utc_ms: i64) {
+    let minutes = core.folders.lock().unwrap().drain();
+    if minutes.is_empty() || privacy.is_paused(now_utc_ms) {
+        return;
+    }
+    let rec = core.recorder.lock().unwrap();
+    if let Err(e) = rec.storage().add_folder_activity(&minutes) {
+        eprintln!("chronox: cannot store folder activity: {e}");
+    }
 }
 
 /// Adds time spent away from the computer. Refused over measured presence
@@ -393,7 +425,13 @@ fn spawn_capture(core: Arc<Core>) {
         .name("chronox-capture".into())
         .spawn(move || {
             let mut next = Instant::now();
+            let mut ticks: u32 = 0;
             loop {
+                ticks = ticks.wrapping_add(1);
+                if ticks.is_multiple_of(FOLDER_FLUSH_EVERY) {
+                    let privacy = core.privacy.lock().unwrap().clone();
+                    flush_folder_activity(&core, &privacy, chrono::Utc::now().timestamp_millis());
+                }
                 {
                     let privacy = core.privacy.lock().unwrap().clone();
                     let mut rec = core.recorder.lock().unwrap();
@@ -543,7 +581,11 @@ pub fn run() {
                 .map_err(|e| format!("cannot open {}: {e}", db_path.display()))?;
             let privacy = PrivacySettings::load(&storage)
                 .map_err(|e| format!("cannot read settings: {e}"))?;
+            let project_list = storage
+                .projects()
+                .map_err(|e| format!("cannot read projects: {e}"))?;
             let core = Arc::new(Core {
+                folders: Mutex::new(folders::FolderWatcher::new()),
                 privacy: Mutex::new(privacy),
                 recorder: Mutex::new(Recorder::new(storage)),
                 status: Mutex::new(LiveStatus {
@@ -553,6 +595,7 @@ pub fn run() {
                 }),
                 stopping: AtomicBool::new(false),
             });
+            watch_folders(&core, &project_list);
             app.manage(core.clone());
             capture::start();
             spawn_capture(core);
@@ -595,6 +638,8 @@ pub fn run() {
         RunEvent::Exit => {
             if let Some(core) = app.try_state::<Arc<Core>>() {
                 core.stopping.store(true, Ordering::SeqCst);
+                let privacy = core.privacy.lock().unwrap().clone();
+                flush_folder_activity(&core, &privacy, chrono::Utc::now().timestamp_millis());
                 core.recorder.lock().unwrap().stop();
             }
         }

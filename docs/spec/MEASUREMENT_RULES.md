@@ -100,6 +100,7 @@ pas du travail, du temps actif n'est pas facturable sans validation.
 | Application au premier plan (exécutable, nom) | Oui | Base de l'attribution |
 | Titre de la fenêtre | Oui, désactivable | Souvent le fichier, le projet, l'onglet |
 | Dépôt Git / dossier courant | Si identifiable | Pour les IDE et terminaux |
+| Activité des dossiers déclarés d'un projet | Oui : la minute et le projet | Jamais le nom, le chemin ni le contenu d'un fichier |
 | Commits Git des dépôts choisis | Oui, lecture locale | Pour le daily report |
 | Réunions du calendrier | Si connecté par l'utilisateur | Temps sans clavier |
 | Touches, contenu, captures d'écran, URL complète | **Jamais** | Promesse produit |

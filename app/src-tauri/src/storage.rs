@@ -10,7 +10,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 6;
+pub const SCHEMA_VERSION: i32 = 7;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -195,6 +195,20 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 7 {
+            // Minutes when a file changed in a project's declared folders.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE folder_activity (
+                     project_id INTEGER NOT NULL REFERENCES projects (id),
+                     minute_utc_ms INTEGER NOT NULL,
+                     PRIMARY KEY (project_id, minute_utc_ms)
+                 ) WITHOUT ROWID;
+                 CREATE INDEX folder_activity_by_minute ON folder_activity (minute_utc_ms);
+                 PRAGMA user_version = 7;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
@@ -362,6 +376,31 @@ impl Storage {
              ORDER BY assigned_utc_ms",
         )?;
         let rows = stmt.query_map(params![from_day, to_day], |r| Ok((r.get(0)?, r.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Notes activity minutes; already known minutes are ignored.
+    pub fn add_folder_activity(&self, minutes: &[(i64, i64)]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR IGNORE INTO folder_activity (project_id, minute_utc_ms) VALUES (?1, ?2)",
+            )?;
+            for (project, minute) in minutes {
+                stmt.execute(params![project, minute])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// (project, minute) pairs with activity in `[from, to)`.
+    pub fn folder_activity_between(&self, from_utc_ms: i64, to_utc_ms: i64) -> Result<Vec<(i64, i64)>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT project_id, minute_utc_ms FROM folder_activity
+             WHERE minute_utc_ms >= ?1 AND minute_utc_ms < ?2 ORDER BY minute_utc_ms",
+        )?;
+        let rows = stmt.query_map(params![from_utc_ms, to_utc_ms], |r| Ok((r.get(0)?, r.get(1)?)))?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
@@ -534,6 +573,10 @@ mod tests {
         assert_eq!(db.manual_entries("2026-12-16").unwrap().len(), 1);
         db.delete_manual_entry("2026-12-16", id).unwrap();
         assert!(db.manual_entries("2026-12-16").unwrap().is_empty());
+
+        db.add_folder_activity(&[(p.id, 60_000), (p.id, 120_000)]).unwrap();
+        db.add_folder_activity(&[(p.id, 60_000)]).unwrap();
+        assert_eq!(db.folder_activity_between(0, 120_000).unwrap(), vec![(p.id, 60_000)]);
     }
 
     #[test]

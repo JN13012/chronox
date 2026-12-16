@@ -30,6 +30,8 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   projets (mots-clés, dossiers, sites), plages et absences à classer en un clic,
   suggestions, temps hors ordinateur, totaux par projet, validation et
   feuille de temps.
+- Activité des dossiers déclarés : minute et projet seulement, pour suggérer
+  un projet (dossiers `.git`, `node_modules`, `target`… ignorés).
 - Écran « Mesure brute » : temps de session, temps actif, par application,
   liste des segments, part non reconnue par application (7 jours validés).
 

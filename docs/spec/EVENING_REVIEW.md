@@ -38,10 +38,12 @@ Spec du déroulé validé le 16 décembre 2026 à partir d'une maquette cliquabl
 - **Suggestions**, par ordre :
   1. temps reconnu autour de la plage (15 min avant, pendant, 15 min après) :
      un projet en a au moins les deux tiers ;
-  2. règle apprise : l'application principale de la plage (au moins la
+  2. fichiers modifiés dans les dossiers déclarés d'un projet pendant la
+     plage : au moins 2 minutes d'activité, et deux tiers de l'activité ;
+  3. règle apprise : l'application principale de la plage (au moins la
      moitié du temps) a été classée au moins 3 fois en 14 jours, toujours
      sur le même projet ;
-  3. pour une absence de 45 min ou plus centrée entre 11 h et 14 h : « Pause ».
+  4. pour une absence de 45 min ou plus centrée entre 11 h et 14 h : « Pause ».
 
   Un appel (micro ou caméra) compte comme présence : il apparaît dans une
   plage active, avec « appel » dans l'indice.

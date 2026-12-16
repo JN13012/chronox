@@ -27,6 +27,8 @@ const NEIGHBOR_MS: i64 = 15 * MINUTE_MS;
 /// the same project (history window chosen by the caller: 14 days).
 const RULE_MIN_COUNT: usize = 3;
 const MIN_KEYWORD_CHARS: usize = 3;
+/// Folder activity: minutes with changes needed to suggest a project.
+const FOLDER_MIN_MINUTES: u64 = 2;
 
 pub const PROJECT_COLORS: [&str; 8] = [
     "#2F5FD0", "#C46A12", "#1F8A70", "#7A4FC9", "#B8336A", "#4A6B8A", "#8A6D1F", "#2E7D9A",
@@ -190,6 +192,8 @@ pub struct ReviewInput<'a> {
     pub projects: &'a [Project],
     pub assignments: &'a [Assignment],
     pub manual: &'a [ManualEntry],
+    /// (project, minute start) when files changed in its declared folders.
+    pub folder_minutes: &'a [(i64, i64)],
     /// (main application, project) of past active assignments.
     pub history: &'a [(String, i64)],
     pub validated_utc_ms: Option<i64>,
@@ -453,7 +457,25 @@ fn suggest_active(input: &ReviewInput, pieces: &[Piece], d: &Draft, main_exe: Op
             reason: format!("temps reconnu {} autour de cette plage", project_name(input.projects, id)),
         });
     }
-    // 2. Learned rule on the main application.
+    // 2. Files changed in a project's declared folders during the range.
+    let mut active_minutes: HashMap<i64, u64> = HashMap::new();
+    for (project, minute) in input.folder_minutes {
+        if *minute + MINUTE_MS > d.start && *minute < d.end {
+            *active_minutes.entry(*project).or_default() += 1;
+        }
+    }
+    let total: u64 = active_minutes.values().sum();
+    if let Some((&id, &n)) = active_minutes.iter().max_by(|a, b| a.1.cmp(b.1).then(b.0.cmp(a.0)))
+        && n >= FOLDER_MIN_MINUTES
+        && n * 3 >= total * 2
+        && input.projects.iter().any(|p| p.id == id)
+    {
+        return Some(Suggestion {
+            target: Target::Project { id },
+            reason: format!("fichiers du projet {} modifiés pendant cette plage", project_name(input.projects, id)),
+        });
+    }
+    // 3. Learned rule on the main application.
     let exe = main_exe?;
     let past: Vec<i64> = input
         .history
@@ -753,6 +775,7 @@ mod tests {
             projects: &projects,
             assignments,
             manual: &[],
+            folder_minutes: &[],
             history,
             validated_utc_ms: None,
             local_hour: &noon,
@@ -904,6 +927,7 @@ mod tests {
             projects: &projects,
             assignments: &[],
             manual,
+            folder_minutes: &[],
             history: &[],
             validated_utc_ms: None,
             local_hour: &noon,
@@ -923,6 +947,38 @@ mod tests {
         let alpha = r.totals.iter().find(|t| t.project.id == 2).unwrap();
         assert_eq!(mins(alpha.total_us), 35);
         assert!(r.bands.iter().any(|b| b.kind == BandKind::Manual && b.project_id == Some(2)));
+    }
+
+    #[test]
+    fn folder_activity_suggests_before_learned_rules() {
+        let projects = projects();
+        let segs = [seg(0, 30, "claude.exe", "Claude", true)];
+        let history = vec![("claude.exe".to_string(), 1); 3];
+        let build = |minutes: &[(i64, i64)]| {
+            build_review(&ReviewInput {
+                day: "2026-12-16".into(),
+                from: 0,
+                to: 24 * 60 * M,
+                segments: &segs,
+                projects: &projects,
+                assignments: &[],
+                manual: &[],
+                folder_minutes: minutes,
+                history: &history,
+                validated_utc_ms: None,
+                local_hour: &noon,
+            })
+            .items[0]
+                .suggestion
+                .clone()
+                .unwrap()
+        };
+        // One minute only: not enough, the learned rule applies.
+        assert_eq!(build(&[(2, 5 * M)]).target, Target::Project { id: 1 });
+        // Alpha's files changed for 3 minutes of the range.
+        let s = build(&[(2, 5 * M), (2, 6 * M), (2, 20 * M), (1, 40 * M)]);
+        assert_eq!(s.target, Target::Project { id: 2 });
+        assert_eq!(s.reason, "fichiers du projet Alpha modifiés pendant cette plage");
     }
 
     #[test]

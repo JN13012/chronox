@@ -28,7 +28,7 @@ sites » (écran « Journée »), un projet gagne :
 - des **sites** : un domaine (`figma.com`) ou un domaine suivi d'un début de
   chemin (`github.com/JN13012/chronox`).
 
-### 4.2 Activité des dossiers de projet
+### 4.2 Activité des dossiers de projet — faite
 
 Le plus gros gain attendu : un assistant IA (l'app Claude, 49 %) ou un
 terminal modifie des fichiers du projet alors que son titre ne dit rien.
@@ -40,6 +40,7 @@ terminal modifie des fichiers du projet alors que son titre ne dit rien.
   `target` et les fichiers de build sont ignorés.
 - Usage : nouvelle suggestion « fichiers du projet X modifiés pendant cette
   plage », placée avant les règles apprises. Jamais d'attribution d'office.
+- Pendant une pause du mode privé, l'activité n'est pas enregistrée.
 
 ### 4.3 Domaine du navigateur
 
