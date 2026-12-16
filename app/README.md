@@ -60,6 +60,8 @@ place), import v0. Voir les étapes 4 et 6 de la
 ```powershell
 npm install
 npm run tauri dev          # développement
+.\scripts\check.ps1        # tests, clippy (avertissements = erreurs), build de l'interface
+.\scripts\restart.ps1      # sauvegarde de la base, build release, relance de Chronox
 .\scripts\build.ps1        # exécutable + installeur NSIS (release)
 .\scripts\measure.ps1 -Minutes 10   # mémoire privée et CPU de chronox.exe
 cd src-tauri; cargo test   # tests du cœur
