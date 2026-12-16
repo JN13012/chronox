@@ -105,7 +105,7 @@ agent C++ existant + interface WebView2 en React, Windows seulement.
 | Tests | Rust (`cargo test`) pour le cœur ; Vitest + Playwright pour l'interface |
 | Distribution | Plugins officiels Tauri : updater, autostart, single-instance ; signature de code Windows (certificat OV/EV ou Azure Trusted Signing) |
 | Paiement / licences | Paddle ou Lemon Squeezy (merchant of record) |
-| Cloud (Team, étape 8) | API en TypeScript (Node, Hono ou NestJS) ou service géré (Supabase) ; PostgreSQL hébergé en UE ; ne synchroniser que le **validé** |
+| Cloud (Team, étape 11) | API en TypeScript (Node, Hono ou NestJS) ou service géré (Supabase) ; PostgreSQL hébergé en UE ; ne synchroniser que le **validé** |
 
 ## 6. Prototype de validation (2 à 3 jours)
 

@@ -24,6 +24,7 @@ technique. Voir la [roadmap](docs/product/ROADMAP.md).
 | [Roadmap](docs/product/ROADMAP.md) | Étapes, critères de sortie, état |
 | [Décision 001 — stack](docs/decisions/001-stack-tauri-rust.md) | Choix technique et prototype de validation |
 | [Décision 002 — absences et temps hors clavier](docs/decisions/002-temps-hors-clavier.md) | Veille, inactivité, présence, classement des absences |
+| [Décision 003 — la boucle du soir d'abord](docs/decisions/003-boucle-du-soir-d-abord.md) | Ordre des étapes, le détail comme indice, ce que Chronox doit faire |
 | [Règles de mesure](docs/spec/MEASUREMENT_RULES.md) | Spécification du cœur de capture |
 | [Import v0](docs/spec/V0_IMPORT.md) | Format de l'ancienne base et règles d'import de l'historique |
 | [Roadmaps de projet](docs/spec/PROJECT_ROADMAPS.md) | Étapes et échéances d'un projet, comparées au temps réel |

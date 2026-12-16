@@ -1,7 +1,7 @@
 # Chronox — Roadmaps de projet (prévu / réel)
 
 État : idée validée par l'utilisateur le 15 décembre 2026, à construire après
-l'attribution par projet (roadmap produit, étape 5).
+l'attribution par projet (roadmap produit, étape 7).
 
 ## 1. Besoin
 
@@ -36,7 +36,7 @@ comparée à ce temps.
 
 - Chronox n'est **pas un gestionnaire de projets** : pas de tâches détaillées,
   de dépendances, de diagramme de Gantt ni d'affectation à des personnes.
-  Pour cela, intégration avec Jira, Linear ou GitHub (étape 9).
+  Pour cela, intégration avec Jira, Linear ou GitHub (étape 11).
 - Aucun avancement n'est inventé : sans temps validé, rien n'est affiché comme
   avancé. L'état « terminée » est déclaré par l'utilisateur.
 - Les prévisions sont de simples calculs sur le rythme passé, présentés comme

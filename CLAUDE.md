@@ -19,8 +19,8 @@ Avant toute tâche, lire [README.md](README.md) puis, selon le besoin :
 
 - Ancienne version C++/Win32 retirée du dépôt et du poste. Référence :
   étiquette Git `v0-cpp-final` (`git show v0-cpp-final:<chemin>`).
-- Prochaine étape : **roadmap étape 1, prototype Tauri** (décision 001, §6).
-- Le nouveau code va dans `app/` (à créer).
+- Étapes 1 et 2 codées dans `app/`, en vérification réelle. Prochaine :
+  **étape 3, boucle du soir** (décision 003).
 
 ## Stack
 
