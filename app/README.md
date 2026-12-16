@@ -27,9 +27,10 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   supprimer la tâche.
 - Écran « Journée » (étape 3, [spec](../docs/spec/EVENING_REVIEW.md)) :
   projets à mots-clés, plages et absences à classer en un clic,
-  suggestions, totaux par projet, validation et feuille de temps.
+  suggestions, temps hors ordinateur, totaux par projet, validation et
+  feuille de temps.
 - Écran « Mesure brute » : temps de session, temps actif, par application,
-  liste des segments.
+  liste des segments, part non reconnue par application (7 jours validés).
 
 Pas encore : notifications de session/veille (lecture de l'état chaque
 seconde à la place), époques d'horloge, quarantaine de la dernière entrée,

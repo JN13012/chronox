@@ -5,12 +5,12 @@ use std::path::Path;
 use rusqlite::{Connection, params};
 use serde::Serialize;
 
-use crate::review::{Assignment, ItemKind, Project, Target};
+use crate::review::{Assignment, ItemKind, ManualEntry, Project, Target};
 use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 4;
+pub const SCHEMA_VERSION: i32 = 5;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -164,6 +164,24 @@ impl Storage {
                      validated_utc_ms INTEGER NOT NULL
                  );
                  PRAGMA user_version = 4;",
+            )?;
+            tx.commit()?;
+        }
+        if version < 5 {
+            // Time added by hand, away from the computer.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "CREATE TABLE manual_entries (
+                     id INTEGER PRIMARY KEY,
+                     day TEXT NOT NULL,
+                     start_utc_ms INTEGER NOT NULL,
+                     end_utc_ms INTEGER NOT NULL,
+                     project_id INTEGER NOT NULL REFERENCES projects (id),
+                     created_utc_ms INTEGER NOT NULL,
+                     CHECK (end_utc_ms > start_utc_ms)
+                 );
+                 CREATE INDEX manual_entries_by_day ON manual_entries (day);
+                 PRAGMA user_version = 5;",
             )?;
             tx.commit()?;
         }
@@ -333,6 +351,46 @@ impl Storage {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    pub fn manual_entries(&self, day: &str) -> Result<Vec<ManualEntry>> {
+        let mut stmt = self.conn.prepare(
+            "SELECT id, start_utc_ms, end_utc_ms, project_id FROM manual_entries
+             WHERE day = ?1 ORDER BY start_utc_ms",
+        )?;
+        let rows = stmt.query_map(params![day], |r| {
+            Ok(ManualEntry {
+                id: r.get(0)?,
+                start_utc_ms: r.get(1)?,
+                end_utc_ms: r.get(2)?,
+                project_id: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn add_manual_entry(&self, day: &str, start: i64, end: i64, project_id: i64, now_utc_ms: i64) -> Result<i64> {
+        self.conn.execute(
+            "INSERT INTO manual_entries (day, start_utc_ms, end_utc_ms, project_id, created_utc_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![day, start, end, project_id, now_utc_ms],
+        )?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    pub fn delete_manual_entry(&self, day: &str, id: i64) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM manual_entries WHERE day = ?1 AND id = ?2", params![day, id])?;
+        Ok(())
+    }
+
+    /// Validated days, most recent first.
+    pub fn validated_days(&self, limit: usize) -> Result<Vec<String>> {
+        let mut stmt = self
+            .conn
+            .prepare("SELECT day FROM day_reviews ORDER BY day DESC LIMIT ?1")?;
+        let rows = stmt.query_map(params![limit as i64], |r| r.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn day_validated(&self, day: &str) -> Result<Option<i64>> {
         let mut stmt = self.conn.prepare_cached("SELECT validated_utc_ms FROM day_reviews WHERE day = ?1")?;
         let mut rows = stmt.query(params![day])?;
@@ -448,6 +506,16 @@ mod tests {
         assert_eq!(db.day_validated("2026-12-16").unwrap(), Some(42));
         db.set_day_validated("2026-12-16", None).unwrap();
         assert_eq!(db.day_validated("2026-12-16").unwrap(), None);
+        db.set_day_validated("2026-12-14", Some(1)).unwrap();
+        db.set_day_validated("2026-12-15", Some(1)).unwrap();
+        assert_eq!(db.validated_days(1).unwrap(), vec!["2026-12-15"]);
+
+        let id = db.add_manual_entry("2026-12-16", 10, 20, p.id, 4).unwrap();
+        assert_eq!(db.manual_entries("2026-12-16").unwrap()[0].id, id);
+        db.delete_manual_entry("2026-12-15", id).unwrap(); // other day: kept
+        assert_eq!(db.manual_entries("2026-12-16").unwrap().len(), 1);
+        db.delete_manual_entry("2026-12-16", id).unwrap();
+        assert!(db.manual_entries("2026-12-16").unwrap().is_empty());
     }
 
     #[test]

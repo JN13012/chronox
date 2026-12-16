@@ -6,6 +6,8 @@ import {
   PrivacySettings,
   Segment,
   getDay,
+  getSourceStats,
+  SourceReport,
   getPrivacy,
   getStatus,
   pauseCapture,
@@ -203,6 +205,7 @@ export default function Inspector(props: {
           )}
         </>
       )}
+      <SourceStats onError={onError} />
     </>
   );
 }
@@ -300,6 +303,58 @@ function DayBar({ view }: { view: DayView }) {
           </span>
         ))}
       </div>
+    </section>
+  );
+}
+
+/** What project keywords leave unrecognized, per application (decision 003). */
+function SourceStats({ onError }: { onError: (e: string | null) => void }) {
+  const [report, setReport] = useState<SourceReport | null>(null);
+  useEffect(() => {
+    getSourceStats().then(setReport, (e) => onError(String(e)));
+  }, [onError]);
+  if (!report) return null;
+  return (
+    <section className="sources">
+      <h2>Temps non reconnu par application</h2>
+      {report.days.length === 0 ? (
+        <p className="hint">Valide des journées dans l'écran « Journée » pour mesurer ce que les mots-clés ne reconnaissent pas.</p>
+      ) : (
+        <>
+          <p className="hint">
+            Sur {report.days.length} journée{report.days.length > 1 ? "s" : ""} validée{report.days.length > 1 ? "s" : ""}{" "}
+            (la plus récente : {report.days[0]}). La source en tête est la première à enrichir.
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>Application</th>
+                <th className="num">Actif</th>
+                <th className="num">Non reconnu</th>
+                <th>Part reconnue</th>
+              </tr>
+            </thead>
+            <tbody>
+              {report.sources.slice(0, 12).map((s) => {
+                const pct = s.activeUs > 0 ? Math.round((s.recognizedUs / s.activeUs) * 100) : 0;
+                return (
+                  <tr key={s.exe}>
+                    <td>{appLabel(s.exe)}</td>
+                    <td className="num">{formatDuration(s.activeUs)}</td>
+                    <td className="num">{formatDuration(s.activeUs - s.recognizedUs)}</td>
+                    <td>
+                      <span className="bar">
+                        <span style={{ width: `${pct}%` }} />
+                      </span>
+                      {pct} %
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </>
+      )}
     </section>
   );
 }

@@ -5,8 +5,10 @@ import {
   ReviewItem,
   Target,
   acceptSuggestions,
+  addManualEntry,
   assignItem,
   createProject,
+  deleteManualEntry,
   getReview,
   reopenDay,
   setProjectKeywords,
@@ -192,6 +194,13 @@ export default function EveningReview({ onError }: { onError: (e: string | null)
                   onAssign={assign}
                   onCreate={createAndAssign}
                 />
+                <ManualTime
+                  review={r}
+                  projects={projects}
+                  busy={busy}
+                  onAdd={(start, end, projectId) => run(() => addManualEntry(day, start, end, projectId))}
+                  onDelete={(id) => run(() => deleteManualEntry(day, id))}
+                />
                 <ItemGroup
                   title="Absences de 10 min ou plus"
                   sub="réunion, appel ou pause ?"
@@ -240,6 +249,9 @@ function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
               left: `${pct(b.startUtcMs)}%`,
               width: `${Math.max(pct(b.endUtcMs) - pct(b.startUtcMs), 0.15)}%`,
               ...(b.kind === "project" ? { background: color(b.projectId) } : {}),
+              ...(b.kind === "manual"
+                ? { background: `repeating-linear-gradient(45deg, ${color(b.projectId)} 0 4px, transparent 4px 7px)` }
+                : {}),
             }}
             title={`${formatHourMinute(b.startUtcMs)} – ${formatHourMinute(b.endUtcMs)}`}
           />
@@ -266,6 +278,9 @@ function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
         </span>
         <span>
           <i className="band-private" /> Temps privé
+        </span>
+        <span>
+          <i className="band-manual-legend" /> Ajouté à la main
         </span>
       </div>
     </section>
@@ -431,6 +446,8 @@ function Totals({ review, onKeywords }: { review: Review; onKeywords: (id: numbe
       <dl>
         <dt>Non attribué</dt>
         <dd>{formatDuration(review.unassignedUs)}</dd>
+        <dt>Ajouté à la main</dt>
+        <dd>{formatDuration(review.manualUs)}</dd>
         <dt>Pauses</dt>
         <dd>{formatDuration(review.pauseUs)}</dd>
         <dt>Temps privé (non détaillé)</dt>
@@ -533,6 +550,109 @@ function TimeSheet({ review }: { review: Review }) {
       <p className="hint">
         Les totaux suivent la mesure : si Chronox capte encore du temps ce jour-là, rouvre la journée pour le classer.
       </p>
+    </section>
+  );
+}
+
+/** Local time "HH:MM" on `day` as UTC milliseconds. */
+function atTime(day: string, hhmm: string): number | null {
+  const [y, m, d] = day.split("-").map(Number);
+  const [h, mi] = hhmm.split(":").map(Number);
+  if ([h, mi].some((n) => Number.isNaN(n))) return null;
+  return new Date(y, m - 1, d, h, mi).getTime();
+}
+
+function ManualTime(props: {
+  review: Review;
+  projects: Project[];
+  busy: boolean;
+  onAdd: (start: number, end: number, projectId: number) => void;
+  onDelete: (id: number) => void;
+}) {
+  const { review, projects, busy, onAdd, onDelete } = props;
+  const [open, setOpen] = useState(false);
+  const [projectId, setProjectId] = useState<number | "">("");
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const name = (id: number) => projects.find((p) => p.id === id);
+  const s = start ? atTime(review.day, start) : null;
+  const e = end ? atTime(review.day, end) : null;
+  const ready = projectId !== "" && s !== null && e !== null && e > s;
+
+  return (
+    <section className="item-group">
+      <h2>
+        Temps hors ordinateur
+        <span>réunion en salle, téléphone, déplacement</span>
+      </h2>
+      {review.manual.map((m) => {
+        const p = name(m.projectId);
+        return (
+          <div key={m.id} className="item done">
+            <div className="item-head">
+              <span className="range">
+                {formatHourMinute(m.startUtcMs)} – {formatHourMinute(m.endUtcMs)}
+              </span>
+              <span className="dur">{formatDuration((m.endUtcMs - m.startUtcMs) * 1000)}</span>
+              <span className="hint">Ajouté à la main</span>
+              <span className="chosen">
+                <i style={{ background: p?.color ?? "#888" }} />
+                {p?.name ?? "?"}
+                <button className="link" disabled={busy} onClick={() => onDelete(m.id)}>
+                  Supprimer
+                </button>
+              </span>
+            </div>
+          </div>
+        );
+      })}
+      {projects.length === 0 ? (
+        <p className="hint">Crée d'abord un projet depuis un élément à classer.</p>
+      ) : !open ? (
+        <div>
+          <button className="option new" onClick={() => setOpen(true)}>
+            + Ajouter du temps
+          </button>
+        </div>
+      ) : (
+        <div className="item open manual-form">
+          <label>
+            Projet
+            <select value={projectId} onChange={(ev) => setProjectId(ev.target.value ? Number(ev.target.value) : "")}>
+              <option value="">Choisir…</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            De
+            <input type="time" value={start} onChange={(ev) => setStart(ev.target.value)} />
+          </label>
+          <label>
+            à
+            <input type="time" value={end} onChange={(ev) => setEnd(ev.target.value)} />
+          </label>
+          <button
+            className="primary"
+            disabled={busy || !ready}
+            onClick={() => {
+              if (s === null || e === null || typeof projectId !== "number") return;
+              onAdd(s, e, projectId);
+              setOpen(false);
+              setStart("");
+              setEnd("");
+            }}
+          >
+            Ajouter
+          </button>
+          <button className="link" onClick={() => setOpen(false)}>
+            Annuler
+          </button>
+        </div>
+      )}
     </section>
   );
 }

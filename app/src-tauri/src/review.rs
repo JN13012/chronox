@@ -126,6 +126,18 @@ pub enum BandKind {
     Absence,
     Pause,
     Private,
+    /// Time added by hand (away from the computer), in its project's colour.
+    Manual,
+}
+
+/// Time the user added by hand for a project.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ManualEntry {
+    pub id: i64,
+    pub start_utc_ms: i64,
+    pub end_utc_ms: i64,
+    pub project_id: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -159,9 +171,11 @@ pub struct Review {
     pub unassigned_us: u64,
     pub pause_us: u64,
     pub remaining: usize,
+    pub manual_us: u64,
     pub items: Vec<ReviewItem>,
     pub bands: Vec<Band>,
     pub totals: Vec<ProjectTotal>,
+    pub manual: Vec<ManualEntry>,
 }
 
 pub struct ReviewInput<'a> {
@@ -171,6 +185,7 @@ pub struct ReviewInput<'a> {
     pub segments: &'a [StoredSegment],
     pub projects: &'a [Project],
     pub assignments: &'a [Assignment],
+    pub manual: &'a [ManualEntry],
     /// (main application, project) of past active assignments.
     pub history: &'a [(String, i64)],
     pub validated_utc_ms: Option<i64>,
@@ -338,26 +353,61 @@ fn active_drafts(pieces: &[Piece]) -> Vec<Draft> {
     drafts
 }
 
-/// Breaks of at least `ABSENCE_MIN_MS` between two moments of presence.
-fn absence_ranges(pieces: &[Piece]) -> Vec<(i64, i64, i64)> {
+/// `[start, end)` minus the given ranges, in order.
+fn subtract(start: i64, end: i64, holes: &[(i64, i64)]) -> Vec<(i64, i64)> {
+    let mut sorted: Vec<(i64, i64)> = holes.iter().copied().filter(|(s, e)| *e > start && *s < end).collect();
+    sorted.sort();
     let mut out = Vec::new();
+    let mut cur = start;
+    for (s, e) in sorted {
+        if s > cur {
+            out.push((cur, s));
+        }
+        cur = cur.max(e);
+    }
+    if cur < end {
+        out.push((cur, end));
+    }
+    out
+}
+
+/// Breaks of at least `ABSENCE_MIN_MS` between two moments of presence, less
+/// the time added by hand.
+fn absence_ranges(pieces: &[Piece], manual: &[ManualEntry]) -> Vec<(i64, i64, i64)> {
+    let holes: Vec<(i64, i64)> = manual.iter().map(|m| (m.start_utc_ms, m.end_utc_ms)).collect();
+    let mut breaks = Vec::new();
     let mut last_end: Option<i64> = None;
     for p in pieces.iter().filter(|p| p.kind != PieceKind::Inactive) {
         if let Some(end) = last_end
             && p.start - end >= ABSENCE_MIN_MS
         {
+            breaks.push((end, p.start));
+        }
+        last_end = Some(last_end.map_or(p.end, |e| e.max(p.end)));
+    }
+    breaks
+        .into_iter()
+        .flat_map(|(s, e)| subtract(s, e, &holes))
+        .filter(|(s, e)| e - s >= ABSENCE_MIN_MS)
+        .map(|(s, e)| {
             // Idle time at the screen, as opposed to nothing measured.
             let idle_ms: i64 = pieces
                 .iter()
                 .filter(|q| q.kind == PieceKind::Inactive)
-                .map(|q| q.end.min(p.start) - q.start.max(end))
+                .map(|q| q.end.min(e) - q.start.max(s))
                 .filter(|ms| *ms > 0)
                 .sum();
-            out.push((end, p.start, idle_ms));
-        }
-        last_end = Some(last_end.map_or(p.end, |e| e.max(p.end)));
-    }
-    out
+            (s, e, idle_ms)
+        })
+        .collect()
+}
+
+/// Whether `[start, end)` overlaps measured presence (active or private time).
+pub fn overlaps_presence(segments: &[StoredSegment], start: i64, end: i64) -> bool {
+    segments
+        .iter()
+        .filter(|s| s.active || s.private)
+        .any(|s| s.start_utc_ms < end && s.end_utc_ms > start)
 }
 
 fn find_assignment(assignments: &[Assignment], kind: ItemKind, start: i64, end: i64) -> Option<Target> {
@@ -463,7 +513,7 @@ pub fn build_review(input: &ReviewInput) -> Review {
         });
     }
 
-    for (start, end, idle_ms) in absence_ranges(&pieces) {
+    for (start, end, idle_ms) in absence_ranges(&pieces, input.manual) {
         let span = end - start;
         let hint = if idle_ms * 2 >= span {
             "Inactif devant l'écran"
@@ -516,6 +566,12 @@ pub fn build_review(input: &ReviewInput) -> Review {
             }
         }
     }
+    let mut manual_us = 0u64;
+    for m in input.manual {
+        let us = (m.end_utc_ms - m.start_utc_ms).max(0) as u64 * 1000;
+        manual_us += us;
+        *assigned.entry(m.project_id).or_default() += us;
+    }
     let mut totals: Vec<ProjectTotal> = input
         .projects
         .iter()
@@ -540,13 +596,15 @@ pub fn build_review(input: &ReviewInput) -> Review {
         unassigned_us,
         pause_us,
         remaining,
-        bands: bands(&pieces, &items),
+        manual_us,
+        bands: bands(&pieces, &items, input.manual),
         items,
         totals,
+        manual: input.manual.to_vec(),
     }
 }
 
-fn bands(pieces: &[Piece], items: &[ReviewItem]) -> Vec<Band> {
+fn bands(pieces: &[Piece], items: &[ReviewItem], manual: &[ManualEntry]) -> Vec<Band> {
     let item_target = |kind: ItemKind, t: i64| {
         items
             .iter()
@@ -574,6 +632,14 @@ fn bands(pieces: &[Piece], items: &[ReviewItem]) -> Vec<Band> {
         };
         out.push(Band { start_utc_ms: i.start_utc_ms, end_utc_ms: i.end_utc_ms, kind, project_id });
     }
+    for m in manual {
+        out.push(Band {
+            start_utc_ms: m.start_utc_ms,
+            end_utc_ms: m.end_utc_ms,
+            kind: BandKind::Manual,
+            project_id: Some(m.project_id),
+        });
+    }
     out.sort_by_key(|b| b.start_utc_ms);
     // Merge touching bands of the same kind (gaps up to one minute).
     let mut merged: Vec<Band> = Vec::with_capacity(out.len());
@@ -589,6 +655,47 @@ fn bands(pieces: &[Piece], items: &[ReviewItem]) -> Vec<Band> {
         merged.push(b);
     }
     merged
+}
+
+/// Active time of one application and the part recognized by keywords.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SourceStat {
+    pub exe: String,
+    pub active_us: u64,
+    pub recognized_us: u64,
+}
+
+/// Adds one day's active time per application (private time left out).
+pub fn add_source_stats(
+    stats: &mut HashMap<String, (u64, u64)>,
+    segments: &[StoredSegment],
+    projects: &[Project],
+    from: i64,
+    to: i64,
+) {
+    for seg in segments.iter().filter(|s| s.active && !s.private) {
+        let us = clipped_duration_us(seg, from, to);
+        let entry = stats.entry(seg.exe.to_lowercase()).or_default();
+        entry.0 += us;
+        if recognize(projects, seg.title.as_deref()).is_some() {
+            entry.1 += us;
+        }
+    }
+}
+
+/// Applications by decreasing unrecognized time.
+pub fn source_stats(stats: HashMap<String, (u64, u64)>) -> Vec<SourceStat> {
+    let mut v: Vec<SourceStat> = stats
+        .into_iter()
+        .map(|(exe, (active_us, recognized_us))| SourceStat { exe, active_us, recognized_us })
+        .collect();
+    v.sort_by(|a, b| {
+        (b.active_us - b.recognized_us)
+            .cmp(&(a.active_us - a.recognized_us))
+            .then(a.exe.cmp(&b.exe))
+    });
+    v
 }
 
 /// Suggestions for every item still unassigned: the "accept" action.
@@ -641,6 +748,7 @@ mod tests {
             segments,
             projects: &projects,
             assignments,
+            manual: &[],
             history,
             validated_utc_ms: None,
             local_hour: &noon,
@@ -780,6 +888,61 @@ mod tests {
         assert_eq!(mins(r.active_us), 20);
         assert!(r.items.is_empty());
         assert_eq!(r.bands[0].kind, BandKind::Private);
+    }
+
+    fn review_with_manual(segments: &[StoredSegment], manual: &[ManualEntry]) -> Review {
+        let projects = projects();
+        build_review(&ReviewInput {
+            day: "2026-12-16".into(),
+            from: 0,
+            to: 24 * 60 * M,
+            segments,
+            projects: &projects,
+            assignments: &[],
+            manual,
+            history: &[],
+            validated_utc_ms: None,
+            local_hour: &noon,
+        })
+    }
+
+    #[test]
+    fn manual_time_counts_and_covers_part_of_an_absence() {
+        let segs = [seg(0, 30, "Code.exe", "chronox", true), seg(120, 150, "Code.exe", "chronox", true)];
+        // 30 → 120 is a 90 min absence; 35 → 70 was spent on Alpha away from the PC.
+        let m = ManualEntry { id: 1, start_utc_ms: 35 * M, end_utc_ms: 70 * M, project_id: 2 };
+        let r = review_with_manual(&segs, std::slice::from_ref(&m));
+        let abs: Vec<(i64, i64)> = r.items.iter().map(|i| (i.start_utc_ms / M, i.end_utc_ms / M)).collect();
+        assert_eq!(abs, vec![(70, 120)]); // 30 → 35 is under 10 min: dropped
+        assert_eq!(mins(r.manual_us), 35);
+        assert_eq!(mins(r.active_us), 60);
+        let alpha = r.totals.iter().find(|t| t.project.id == 2).unwrap();
+        assert_eq!(mins(alpha.total_us), 35);
+        assert!(r.bands.iter().any(|b| b.kind == BandKind::Manual && b.project_id == Some(2)));
+    }
+
+    #[test]
+    fn presence_overlap_is_detected() {
+        let segs = [seg(0, 30, "Code.exe", "x", true), seg(30, 60, "Code.exe", "x", false)];
+        assert!(overlaps_presence(&segs, 20 * M, 40 * M));
+        assert!(!overlaps_presence(&segs, 30 * M, 60 * M));
+    }
+
+    #[test]
+    fn source_stats_rank_unrecognized_time_first() {
+        let p = projects();
+        let mut stats = HashMap::new();
+        let segs = [
+            seg(0, 30, "chrome.exe", "chronox - GitHub", true),
+            seg(30, 40, "chrome.exe", "Inbox", true),
+            seg(40, 100, "claude.exe", "Claude", true),
+            seg(100, 110, "claude.exe", "Claude", false),
+        ];
+        add_source_stats(&mut stats, &segs, &p, 0, 24 * 60 * M);
+        let v = source_stats(stats);
+        assert_eq!(v[0].exe, "claude.exe");
+        assert_eq!((mins(v[0].active_us), mins(v[0].recognized_us)), (60, 0));
+        assert_eq!((mins(v[1].active_us), mins(v[1].recognized_us)), (40, 30));
     }
 
     #[test]

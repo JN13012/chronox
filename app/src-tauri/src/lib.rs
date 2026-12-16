@@ -24,7 +24,7 @@ use tauri::{AppHandle, Manager, RunEvent, WebviewWindowBuilder};
 
 use privacy::{PauseChoice, PrivacySettings};
 use recorder::Recorder;
-use review::{Assignment, ItemKind, Project, Review, Target};
+use review::{Assignment, ItemKind, Project, Review, SourceStat, Target};
 use segmenter::{State, Unavailable};
 use storage::Storage;
 use timeline::DayView;
@@ -142,6 +142,7 @@ fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
         .to_string();
     let history = storage.assignment_history(&since, day).map_err(err)?;
     let validated_utc_ms = storage.day_validated(day).map_err(err)?;
+    let manual = storage.manual_entries(day).map_err(err)?;
     let local_hour = |ms: i64| Local.timestamp_millis_opt(ms).single().map_or(0, |d| d.hour());
     Ok(review::build_review(&review::ReviewInput {
         day: day.to_string(),
@@ -150,6 +151,7 @@ fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
         segments: &segments,
         projects: &projects,
         assignments: &assignments,
+        manual: &manual,
         history: &history,
         validated_utc_ms,
         local_hour: &local_hour,
@@ -250,6 +252,81 @@ fn set_project_keywords(
     with_storage(&core, |s| {
         s.set_project_keywords(id, &clean).map_err(|e| e.to_string())?;
         s.projects().map_err(|e| e.to_string())
+    })
+}
+
+/// Adds time spent away from the computer. Refused over measured presence
+/// or over time already added by hand.
+#[tauri::command]
+fn add_manual_entry(
+    day: String,
+    start_utc_ms: i64,
+    end_utc_ms: i64,
+    project_id: i64,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<Review, String> {
+    let date = parse_day(&day)?;
+    let (from, to) = timeline::local_day_bounds(date).ok_or("invalid local day")?;
+    if start_utc_ms >= end_utc_ms {
+        return Err("la fin doit être après le début".into());
+    }
+    if start_utc_ms < from || end_utc_ms > to {
+        return Err("le temps ajouté doit rester dans la journée".into());
+    }
+    with_storage(&core, |s| {
+        let err = |e: storage::StorageError| e.to_string();
+        if !s.projects().map_err(err)?.iter().any(|p| p.id == project_id) {
+            return Err("projet inconnu".into());
+        }
+        let segments = s.segments_between(start_utc_ms, end_utc_ms).map_err(err)?;
+        if review::overlaps_presence(&segments, start_utc_ms, end_utc_ms) {
+            return Err("ce créneau chevauche du temps mesuré : classe-le dans la liste".into());
+        }
+        let taken = s
+            .manual_entries(&day)
+            .map_err(err)?
+            .iter()
+            .any(|m| m.start_utc_ms < end_utc_ms && m.end_utc_ms > start_utc_ms);
+        if taken {
+            return Err("ce créneau chevauche du temps déjà ajouté".into());
+        }
+        s.add_manual_entry(&day, start_utc_ms, end_utc_ms, project_id, Local::now().timestamp_millis())
+            .map_err(err)?;
+        load_review(s, &day)
+    })
+}
+
+#[tauri::command]
+fn delete_manual_entry(day: String, id: i64, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
+    with_storage(&core, |s| {
+        s.delete_manual_entry(&day, id).map_err(|e| e.to_string())?;
+        load_review(s, &day)
+    })
+}
+
+/// Validated days used to measure what keywords leave unrecognized.
+const SOURCE_STATS_DAYS: usize = 7;
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceReport {
+    days: Vec<String>,
+    sources: Vec<SourceStat>,
+}
+
+#[tauri::command]
+fn get_source_stats(core: tauri::State<'_, Arc<Core>>) -> Result<SourceReport, String> {
+    with_storage(&core, |s| {
+        let err = |e: storage::StorageError| e.to_string();
+        let days = s.validated_days(SOURCE_STATS_DAYS).map_err(err)?;
+        let projects = s.projects().map_err(err)?;
+        let mut stats = std::collections::HashMap::new();
+        for day in &days {
+            let (from, to) = timeline::local_day_bounds(parse_day(day)?).ok_or("invalid local day")?;
+            let segments = s.segments_between(from, to).map_err(err)?;
+            review::add_source_stats(&mut stats, &segments, &projects, from, to);
+        }
+        Ok(SourceReport { days, sources: review::source_stats(stats) })
     })
 }
 
@@ -477,7 +554,10 @@ pub fn run() {
             create_project,
             set_project_keywords,
             validate_day,
-            reopen_day
+            reopen_day,
+            add_manual_entry,
+            delete_manual_entry,
+            get_source_stats
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");

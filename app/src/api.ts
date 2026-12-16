@@ -75,8 +75,26 @@ export interface ReviewItem {
 export interface Band {
   startUtcMs: number;
   endUtcMs: number;
-  kind: "project" | "todo" | "absence" | "pause" | "private";
+  kind: "project" | "todo" | "absence" | "pause" | "private" | "manual";
   projectId: number | null;
+}
+
+export interface ManualEntry {
+  id: number;
+  startUtcMs: number;
+  endUtcMs: number;
+  projectId: number;
+}
+
+export interface SourceStat {
+  exe: string;
+  activeUs: number;
+  recognizedUs: number;
+}
+
+export interface SourceReport {
+  days: string[];
+  sources: SourceStat[];
 }
 
 export interface ProjectTotal {
@@ -95,9 +113,11 @@ export interface Review {
   unassignedUs: number;
   pauseUs: number;
   remaining: number;
+  manualUs: number;
   items: ReviewItem[];
   bands: Band[];
   totals: ProjectTotal[];
+  manual: ManualEntry[];
 }
 
 export const getReview = (day: string) => invoke<Review>("get_review", { day });
@@ -109,3 +129,7 @@ export const setProjectKeywords = (id: number, keywords: string[]) =>
   invoke<Project[]>("set_project_keywords", { id, keywords });
 export const validateDay = (day: string) => invoke<Review>("validate_day", { day });
 export const reopenDay = (day: string) => invoke<Review>("reopen_day", { day });
+export const addManualEntry = (day: string, startUtcMs: number, endUtcMs: number, projectId: number) =>
+  invoke<Review>("add_manual_entry", { day, startUtcMs, endUtcMs, projectId });
+export const deleteManualEntry = (day: string, id: number) => invoke<Review>("delete_manual_entry", { day, id });
+export const getSourceStats = () => invoke<SourceReport>("get_source_stats");

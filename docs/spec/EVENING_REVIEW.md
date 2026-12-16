@@ -52,8 +52,30 @@ Spec du déroulé validé le 16 décembre 2026 à partir d'une maquette cliquabl
 - Une absence attribuée à un projet compte dans ce projet, pas dans le temps
   actif.
 
+## Temps hors ordinateur
+
+« Ajouter du temps » (projet, début, fin), sans note. Refusé s'il chevauche
+du temps mesuré (actif ou privé) ou du temps déjà ajouté. Sur une absence,
+il en couvre la partie concernée ; le reste n'est listé que s'il fait encore
+10 min ou plus. Il compte dans son projet et apparaît hachuré de sa couleur
+sur la frise.
+
+## Part non attribuée par source
+
+Décision 003, point 4. L'écran « Mesure brute » montre, sur les 7 derniers
+jours validés, le temps actif par application et la part reconnue par les
+mots-clés, la plus mal reconnue en tête. Elle fixe le premier chantier de
+l'étape 4. Calcul à la volée, rien de nouveau stocké.
+
+## Suite de l'étape 3
+
+Essai réel : classer de vraies journées et noter le temps passé. Ajuster
+les seuils (5 min, 2 min, 10 min, deux tiers) d'après ce qui gêne, sans les
+multiplier.
+
+Critère de sortie : une vraie journée attribuée en moins de 2 minutes.
+
 ## Hors périmètre de l'étape 3
 
 Daily report (étape 5), découpage d'un bloc en deux, modification des jours
-passés au-delà de la consultation. La saisie manuelle (temps hors
-ordinateur) reste dans l'étape 3, après le premier écran.
+passés au-delà de la consultation.
