@@ -5,7 +5,7 @@ use windows::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTSFreeMemory, WTSINFOEXW,
     WTSQuerySessionInformationW, WTSSessionInfoEx,
 };
-use windows::Win32::System::SystemInformation::GetTickCount;
+use windows::Win32::System::SystemInformation::GetTickCount64;
 use windows::Win32::System::Threading::{
     OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     QueryFullProcessImageNameW,
@@ -17,6 +17,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::PWSTR;
 
+use super::input::InputClock;
 use crate::privacy::sanitize_title;
 use crate::segmenter::{Context, Observation, State, Unavailable};
 
@@ -24,11 +25,15 @@ use crate::segmenter::{Context, Observation, State, Unavailable};
 const WTS_SESSIONSTATE_LOCK: i32 = 0;
 const WTS_SESSIONSTATE_UNLOCK: i32 = 1;
 
+/// Spec §11: a reading slower than this is rejected as doubtful.
+const SLOW_READ_US: u64 = 100_000;
+
 /// Seconds between two reads of the microphone/camera state.
 const CALL_CHECK_EVERY: u32 = 2;
 
 thread_local! {
     static CALL_CACHE: std::cell::Cell<(u32, bool)> = const { std::cell::Cell::new((0, false)) };
+    static INPUT: std::cell::RefCell<InputClock> = std::cell::RefCell::new(InputClock::new());
 }
 
 pub fn observe(idle_threshold_ms: u64) -> Observation {
@@ -55,6 +60,12 @@ pub fn observe(idle_threshold_ms: u64) -> Observation {
                 })
             }
         }
+    };
+    // A stalled reading (system under heavy load) is doubtful: excluded.
+    let state = if unbiased_time_us().saturating_sub(mono_us) > SLOW_READ_US {
+        State::Unavailable(Unavailable::Uncertain)
+    } else {
+        state
     };
     Observation {
         mono_us,
@@ -121,21 +132,20 @@ fn session_locked() -> Option<bool> {
     }
 }
 
-/// Milliseconds since the last keyboard or mouse input in this session.
+/// Milliseconds since the last keyboard or mouse input in this session,
+/// through the quarantine of `InputClock`.
 fn idle_ms() -> u64 {
     let mut info = LASTINPUTINFO {
         cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32,
         dwTime: 0,
     };
     // SAFETY: plain out-parameter calls.
-    unsafe {
-        if !GetLastInputInfo(&mut info).as_bool() {
-            // Unreadable: count as idle rather than invent activity.
-            return u64::MAX;
-        }
-        // Both are 32-bit tick counts: wrapping difference survives rollover.
-        GetTickCount().wrapping_sub(info.dwTime) as u64
+    let (ok, uptime_ms) = unsafe { (GetLastInputInfo(&mut info).as_bool(), GetTickCount64()) };
+    if !ok {
+        // Unreadable: count as idle rather than invent activity.
+        return u64::MAX;
     }
+    INPUT.with(|c| c.borrow_mut().read(uptime_ms, info.dwTime).0)
 }
 
 /// Executable file name and sanitized title of the foreground window.

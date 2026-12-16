@@ -5,6 +5,8 @@
 
 #[cfg(windows)]
 mod devices;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod input;
 #[cfg(windows)]
 mod power;
 #[cfg(windows)]

@@ -13,9 +13,12 @@
 
 /// Largest gap between two samples still treated as continuous capture.
 pub const MAX_SAMPLE_GAP_US: u64 = 3_000_000;
-/// Allowed divergence between the UTC and monotonic deltas of two samples.
-/// Above it, the machine slept or the system time changed.
+/// Divergence between the UTC and monotonic deltas of two samples above
+/// which the time is doubtful (sleep or large clock change): not counted.
 pub const MAX_CLOCK_DIVERGENCE_US: i64 = 2_000_000;
+/// Smaller divergence (spec §11: 50 ms) opens a new clock epoch: the time is
+/// counted, the segment is split and earlier dates are never rewritten.
+pub const EPOCH_DIVERGENCE_US: i64 = 50_000;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context {
@@ -41,6 +44,9 @@ pub enum Unavailable {
     Suspended,
     /// The session state could not be read: an error, never a guess.
     SessionUnknown,
+    /// A reading was too slow to trust (spec §5): the doubtful portion is
+    /// excluded.
+    Uncertain,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -109,7 +115,14 @@ impl Segmenter {
         // Idle time already counted as active, moved to the new segment.
         let mut moved_us = 0;
         match (delta_us, self.current.as_mut()) {
-            (Some(delta), Some(seg)) => {
+            (Some((delta, true)), Some(seg)) => {
+                // New clock epoch: the interval is dated from the previous
+                // sample by the monotonic clock, then a new segment starts.
+                seg.duration_us += delta;
+                seg.end_utc_ms += (delta / 1000) as i64;
+                self.close_into(&mut changes);
+            }
+            (Some((delta, false)), Some(seg)) => {
                 // The elapsed interval belongs to the context seen at its start.
                 seg.duration_us += delta;
                 seg.end_utc_ms = obs.utc_ms;
@@ -151,19 +164,21 @@ impl Segmenter {
         self.current.take()
     }
 
-    /// Monotonic delta since the previous sample, or `None` when the capture
-    /// was interrupted (first sample, missed samples, sleep, clock change).
-    fn continuous_delta(&self, obs: &Observation) -> Option<u64> {
+    /// Monotonic delta since the previous sample and whether a new clock
+    /// epoch starts, or `None` when the capture was interrupted (first sample,
+    /// missed samples, sleep, large clock change).
+    fn continuous_delta(&self, obs: &Observation) -> Option<(u64, bool)> {
         let (prev_mono, prev_utc) = self.last?;
         let mono_delta = obs.mono_us.checked_sub(prev_mono)?;
         if mono_delta == 0 || mono_delta > MAX_SAMPLE_GAP_US {
             return None;
         }
         let utc_delta_us = (obs.utc_ms - prev_utc).saturating_mul(1000);
-        if (utc_delta_us - mono_delta as i64).abs() > MAX_CLOCK_DIVERGENCE_US {
+        let divergence = (utc_delta_us - mono_delta as i64).abs();
+        if divergence > MAX_CLOCK_DIVERGENCE_US {
             return None;
         }
-        Some(mono_delta)
+        Some((mono_delta, divergence > EPOCH_DIVERGENCE_US))
     }
 
     fn close_into(&mut self, changes: &mut Vec<Change>) {
@@ -343,6 +358,95 @@ mod tests {
         let changes = seg.observe(&after);
         assert_eq!(closed(&changes)[0].duration_us, 10 * S);
         assert_eq!(seg.current().unwrap().duration_us, 0);
+    }
+
+    // v0 "correction": a clock correction keeps the measured time, splits the
+    // segment and never dates a segment backwards.
+    #[test]
+    fn small_clock_correction_opens_a_new_epoch() {
+        let mut seg = Segmenter::new();
+        run(&mut seg, 0, 10, ctx("Code.exe", "a.rs", true));
+        let mut back = obs(11, ctx("Code.exe", "a.rs", true));
+        back.utc_ms -= 1_500; // NTP sets the clock 1.5 s back
+        let changes = seg.observe(&back);
+        let done = closed(&changes);
+        assert_eq!(done[0].duration_us, 11 * S, "time kept");
+        assert_eq!(done[0].end_utc_ms, T0_MS + 11_000, "dated by the monotonic clock");
+        let cur = seg.current().unwrap();
+        assert_eq!(cur.start_utc_ms, back.utc_ms);
+        assert_eq!(cur.duration_us, 0);
+        let mut next = obs(12, ctx("Code.exe", "a.rs", true));
+        next.utc_ms -= 1_500;
+        seg.observe(&next);
+        assert_eq!(seg.current().unwrap().duration_us, S);
+    }
+
+    #[test]
+    fn timer_jitter_does_not_split() {
+        let mut seg = Segmenter::new();
+        for s in 0..=100u64 {
+            let mut o = obs(s, ctx("Code.exe", "a.rs", true));
+            o.utc_ms += if s % 2 == 0 { 16 } else { -16 };
+            seg.observe(&o);
+        }
+        assert_eq!(seg.current().unwrap().duration_us, 100 * S);
+    }
+
+    // v0 deterministic long sequence: whatever happens, measured time never
+    // exceeds elapsed awake time and no segment runs backwards in time.
+    #[test]
+    fn long_random_sequence_keeps_invariants() {
+        let mut seg = Segmenter::new();
+        let mut rng: u32 = 314_159;
+        let (mut mono, mut utc) = (10 * S, T0_MS);
+        let mut segments: Vec<Segment> = Vec::new();
+        let first_mono = mono;
+        for i in 0..20_000 {
+            rng = rng.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let step = match rng % 50 {
+                0 => 10 * S,          // missed samples
+                1 => S / 2,           // early sample
+                _ => S,
+            };
+            mono += step;
+            utc += (step / 1000) as i64;
+            match (rng >> 8) % 97 {
+                0 => utc += 3_600_000,  // large clock jump
+                1 => utc -= 700,        // small correction backwards
+                2 => utc += 80,         // small correction forwards
+                _ => {}
+            }
+            let state = match (rng >> 16) % 40 {
+                0 => State::Unavailable(Unavailable::Locked),
+                1 => State::Unavailable(Unavailable::Uncertain),
+                2..=9 => ctx("Code.exe", "b.rs", true),
+                10..=14 => ctx("chrome.exe", "x", false),
+                _ => ctx("Code.exe", "a.rs", true),
+            };
+            let idle = if i % 7 == 0 { 400 * S } else { 0 };
+            let o = Observation { mono_us: mono, utc_ms: utc, idle_us: idle, state };
+            for c in seg.observe(&o) {
+                if let Change::Closed(s) = c {
+                    segments.push(s);
+                }
+            }
+        }
+        segments.extend(seg.stop());
+        let total: u64 = segments.iter().map(|s| s.duration_us).sum();
+        assert!(total <= mono - first_mono);
+        for s in &segments {
+            assert!(s.end_utc_ms >= s.start_utc_ms, "{s:?}");
+            assert!(s.duration_us as i64 <= (s.end_utc_ms - s.start_utc_ms) * 1000 + 2_000_000);
+        }
+    }
+
+    #[test]
+    fn uncertain_reading_is_excluded() {
+        let mut seg = Segmenter::new();
+        run(&mut seg, 0, 10, ctx("Code.exe", "a.rs", true));
+        seg.observe(&obs(11, State::Unavailable(Unavailable::Uncertain)));
+        run(&mut seg, 12, 15, ctx("Code.exe", "a.rs", true));
+        assert_eq!(seg.current().unwrap().duration_us, 3 * S);
     }
 
     #[test]

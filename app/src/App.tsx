@@ -15,6 +15,7 @@ const STATE_LABEL: Record<LiveStatus["state"], string> = {
   displayOff: "Écran éteint : mesure arrêtée",
   suspended: "Veille : mesure arrêtée",
   unknown: "État de session illisible : mesure arrêtée",
+  uncertain: "Mesure incertaine : portion exclue",
 };
 
 type Tab = "review" | "measure";

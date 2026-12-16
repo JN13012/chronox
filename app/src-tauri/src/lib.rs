@@ -35,7 +35,8 @@ const SAMPLE_PERIOD: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct LiveStatus {
-    /// "starting", "present", "locked", "displayOff", "suspended" or "unknown".
+    /// "starting", "present", "locked", "displayOff", "suspended", "unknown"
+    /// or "uncertain".
     state: String,
     exe: Option<String>,
     active: Option<bool>,
@@ -400,6 +401,7 @@ fn spawn_capture(core: Arc<Core>) {
                                 Unavailable::DisplayOff => "displayOff",
                                 Unavailable::Suspended => "suspended",
                                 Unavailable::SessionUnknown => "unknown",
+                                Unavailable::Uncertain => "uncertain",
                             }
                             .into();
                             status.exe = None;

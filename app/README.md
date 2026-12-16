@@ -32,9 +32,12 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 - Écran « Mesure brute » : temps de session, temps actif, par application,
   liste des segments, part non reconnue par application (7 jours validés).
 
-Pas encore : notifications de session/veille (lecture de l'état chaque
-seconde à la place), époques d'horloge, quarantaine de la dernière entrée,
-exclusion de titres, import v0. Voir les étapes 4 et 6 de la
+- Fiabilité (spec §5 et §11) : époque d'horloge sur une correction de plus de
+  50 ms, quarantaine de la dernière entrée (régression, valeur future, tour du
+  compteur 32 bits), lecture de plus de 100 ms exclue (« Mesure incertaine »).
+
+Pas encore : notifications de session (lecture de l'état chaque seconde à la
+place), exclusion de titres, import v0. Voir les étapes 4 et 6 de la
 [roadmap](../docs/product/ROADMAP.md).
 
 ## Code

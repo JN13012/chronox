@@ -1,6 +1,13 @@
 import { invoke } from "@tauri-apps/api/core";
 
-export type CaptureState = "starting" | "present" | "locked" | "displayOff" | "suspended" | "unknown";
+export type CaptureState =
+  | "starting"
+  | "present"
+  | "locked"
+  | "displayOff"
+  | "suspended"
+  | "unknown"
+  | "uncertain";
 
 export interface LiveStatus {
   state: CaptureState;
