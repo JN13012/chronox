@@ -13,6 +13,7 @@ import {
   pauseCapture,
   resumeCapture,
   setExcludedApps,
+  setExcludedTitles,
 } from "./api";
 import {
   PRIVATE_LABEL,
@@ -112,6 +113,7 @@ export default function Inspector(props: {
         onPause={(c) => changePrivacy(() => pauseCapture(c))}
         onResume={() => changePrivacy(resumeCapture)}
         onExclusions={(apps) => changePrivacy(() => setExcludedApps(apps))}
+        onTitles={(words) => changePrivacy(() => setExcludedTitles(words))}
       />
 
       <nav className="day-nav">
@@ -222,15 +224,10 @@ function PrivacyPanel(props: {
   onPause: (c: PauseChoice) => void;
   onResume: () => void;
   onExclusions: (apps: string[]) => void;
+  onTitles: (words: string[]) => void;
 }) {
-  const { privacy, pausedUntil, onPause, onResume, onExclusions } = props;
-  const [draft, setDraft] = useState("");
+  const { privacy, pausedUntil, onPause, onResume, onExclusions, onTitles } = props;
   if (!privacy) return null;
-  const add = () => {
-    if (!draft.trim()) return;
-    onExclusions([...privacy.excludedApps, draft]);
-    setDraft("");
-  };
   return (
     <section className="privacy">
       <div className="privacy-row">
@@ -249,31 +246,53 @@ function PrivacyPanel(props: {
         )}
         <span className="hint">Le temps reste compté, sans application ni titre.</span>
       </div>
-      <div className="privacy-row">
-        <span className="label">Applications exclues</span>
-        {privacy.excludedApps.length === 0 && <span className="hint">Aucune</span>}
-        {privacy.excludedApps.map((app) => (
-          <span key={app} className="chip">
-            {app}
-            <button
-              aria-label={`Retirer ${app}`}
-              onClick={() => onExclusions(privacy.excludedApps.filter((a) => a !== app))}
-            >
-              ×
-            </button>
-          </span>
-        ))}
-        <input
-          value={draft}
-          placeholder="ex. keepass.exe"
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && add()}
-        />
-        <button onClick={add} disabled={!draft.trim()}>
-          Ajouter
-        </button>
-      </div>
+      <ChipList
+        label="Applications exclues"
+        items={privacy.excludedApps}
+        placeholder="ex. keepass.exe"
+        onChange={onExclusions}
+      />
+      <ChipList
+        label="Mots exclus des titres"
+        items={privacy.excludedTitles}
+        placeholder="ex. banque (3 lettres min.)"
+        onChange={onTitles}
+      />
     </section>
+  );
+}
+
+function ChipList(props: { label: string; items: string[]; placeholder: string; onChange: (items: string[]) => void }) {
+  const { label, items, placeholder, onChange } = props;
+  const [draft, setDraft] = useState("");
+  const add = () => {
+    if (!draft.trim()) return;
+    onChange([...items, draft]);
+    setDraft("");
+  };
+  return (
+    <div className="privacy-row">
+      <span className="label">{label}</span>
+      {items.length === 0 && <span className="hint">Aucun</span>}
+      {items.map((item) => (
+        <span key={item} className="chip">
+          {item}
+          <button aria-label={`Retirer ${item}`} onClick={() => onChange(items.filter((i) => i !== item))}>
+            ×
+          </button>
+        </span>
+      ))}
+      <input
+        value={draft}
+        placeholder={placeholder}
+        aria-label={label}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => e.key === "Enter" && add()}
+      />
+      <button onClick={add} disabled={!draft.trim()}>
+        Ajouter
+      </button>
+    </div>
   );
 }
 

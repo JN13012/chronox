@@ -102,6 +102,14 @@ fn set_excluded_apps(
     update_privacy(&core, |p| p.set_excluded_apps(&apps))
 }
 
+#[tauri::command]
+fn set_excluded_titles(
+    words: Vec<String>,
+    core: tauri::State<'_, Arc<Core>>,
+) -> Result<PrivacySettings, String> {
+    update_privacy(&core, |p| p.set_excluded_titles(&words))
+}
+
 /// `choice`: "15m", "1h" or "tomorrow".
 #[tauri::command]
 fn pause_capture(
@@ -548,6 +556,7 @@ pub fn run() {
             set_autostart,
             get_privacy,
             set_excluded_apps,
+            set_excluded_titles,
             pause_capture,
             resume_capture,
             get_review,

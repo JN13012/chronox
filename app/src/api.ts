@@ -35,6 +35,7 @@ export interface Segment {
 
 export interface PrivacySettings {
   excludedApps: string[];
+  excludedTitles: string[];
   pausedUntilUtcMs: number | null;
 }
 
@@ -55,6 +56,7 @@ export const getAutostart = () => invoke<boolean>("get_autostart");
 export const setAutostart = (enabled: boolean) => invoke<boolean>("set_autostart", { enabled });
 export const getPrivacy = () => invoke<PrivacySettings>("get_privacy");
 export const setExcludedApps = (apps: string[]) => invoke<PrivacySettings>("set_excluded_apps", { apps });
+export const setExcludedTitles = (words: string[]) => invoke<PrivacySettings>("set_excluded_titles", { words });
 export const pauseCapture = (choice: PauseChoice) => invoke<PrivacySettings>("pause_capture", { choice });
 export const resumeCapture = () => invoke<PrivacySettings>("resume_capture");
 

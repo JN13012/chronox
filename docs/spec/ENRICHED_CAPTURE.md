@@ -52,11 +52,11 @@ terminal modifie des fichiers du projet alors que son titre ne dit rien.
 - Risque à lever par un prototype d'un jour : fiabilité de la lecture selon
   le navigateur, et coût CPU. Plan B : une extension de navigateur, plus tard.
 
-### 4.4 Exclusion de titres
+### 4.4 Exclusion de titres — faite
 
-Mots ou expressions dont la présence dans un titre fait passer le segment
-en temps privé, comme une application exclue. Petit chantier, utile avant
-d'enrichir la capture du navigateur.
+Mots ou expressions (3 lettres au moins) dont la présence dans un titre fait
+passer le segment en temps privé, comme une application exclue. Réglage dans
+« Mesure brute ».
 
 ### 4.5 Agenda (plus tard dans l'étape)
 

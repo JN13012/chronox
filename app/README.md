@@ -15,6 +15,7 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
 - Icône dans la barre : clic = ouvrir ; menu « Quitter Chronox ». Fermer la
   fenêtre la **détruit** (WebView libérée) ; la capture continue.
 - Une seule instance.
+- Mots exclus des titres (temps privé, comme une application exclue).
 - Applications exclues et mode privé (15 min, 1 h, jusqu'à demain ; menu de
   l'icône ou fenêtre) : temps compté comme « Temps privé », sans application
   ni titre.
@@ -37,7 +38,7 @@ Tauri 2 : cœur Rust (`src-tauri/`) et interface React + TypeScript (`src/`).
   compteur 32 bits), lecture de plus de 100 ms exclue (« Mesure incertaine »).
 
 Pas encore : notifications de session (lecture de l'état chaque seconde à la
-place), exclusion de titres, import v0. Voir les étapes 4 et 6 de la
+place), import v0. Voir les étapes 4 et 6 de la
 [roadmap](../docs/product/ROADMAP.md).
 
 ## Code

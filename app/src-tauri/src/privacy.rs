@@ -1,7 +1,8 @@
 //! Privacy filters applied before anything is stored.
 //!
 //! Full URLs are never recorded: any URL found in a window title is reduced
-//! to its host. Excluded applications and private mode are decided here,
+//! to its host. Excluded applications, excluded title words and private
+//! mode are decided here,
 //! before the segmenter: their time is kept, their context never stored.
 
 use chrono::{DateTime, Days, Local};
@@ -13,6 +14,9 @@ use crate::timeline;
 
 const EXCLUDED_APPS_KEY: &str = "excluded_apps";
 const PAUSED_UNTIL_KEY: &str = "paused_until_utc_ms";
+const EXCLUDED_TITLES_KEY: &str = "excluded_titles";
+/// Shortest excluded title word: shorter ones would hide too much.
+pub const MIN_TITLE_WORD_CHARS: usize = 3;
 
 /// The user's privacy choices, as stored and shown to the interface.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
@@ -20,6 +24,8 @@ const PAUSED_UNTIL_KEY: &str = "paused_until_utc_ms";
 pub struct PrivacySettings {
     /// Normalized executable names: lower case, ".exe" optional.
     pub excluded_apps: Vec<String>,
+    /// Lower-case words or phrases: a title containing one is private.
+    pub excluded_titles: Vec<String>,
     /// Private mode until this UTC time; past values mean no pause.
     pub paused_until_utc_ms: Option<i64>,
 }
@@ -36,13 +42,19 @@ impl PrivacySettings {
             .setting(EXCLUDED_APPS_KEY)?
             .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
             .unwrap_or_default();
+        let excluded_titles = db
+            .setting(EXCLUDED_TITLES_KEY)?
+            .and_then(|v| serde_json::from_str::<Vec<String>>(&v).ok())
+            .unwrap_or_default();
         let paused_until_utc_ms = db.setting(PAUSED_UNTIL_KEY)?.and_then(|v| v.parse().ok());
-        Ok(Self { excluded_apps, paused_until_utc_ms })
+        Ok(Self { excluded_apps, excluded_titles, paused_until_utc_ms })
     }
 
     pub fn save(&self, db: &Storage) -> storage::Result<()> {
         let apps = serde_json::to_string(&self.excluded_apps).unwrap_or_else(|_| "[]".into());
         db.set_setting(EXCLUDED_APPS_KEY, Some(&apps))?;
+        let titles = serde_json::to_string(&self.excluded_titles).unwrap_or_else(|_| "[]".into());
+        db.set_setting(EXCLUDED_TITLES_KEY, Some(&titles))?;
         let until = self.paused_until_utc_ms.map(|t| t.to_string());
         db.set_setting(PAUSED_UNTIL_KEY, until.as_deref())
     }
@@ -53,6 +65,26 @@ impl PrivacySettings {
         list.sort();
         list.dedup();
         self.excluded_apps = list;
+    }
+
+    /// Replaces the excluded title words: trimmed, lower case, at least
+    /// `MIN_TITLE_WORD_CHARS` characters, sorted, without duplicates.
+    pub fn set_excluded_titles(&mut self, words: &[String]) {
+        let mut list: Vec<String> = words
+            .iter()
+            .map(|w| w.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase())
+            .filter(|w| w.chars().count() >= MIN_TITLE_WORD_CHARS)
+            .collect();
+        list.sort();
+        list.dedup();
+        self.excluded_titles = list;
+    }
+
+    /// Whether the title contains an excluded word, ignoring case.
+    pub fn is_title_excluded(&self, title: Option<&str>) -> bool {
+        let Some(title) = title else { return false };
+        let title = title.to_lowercase();
+        self.excluded_titles.iter().any(|w| title.contains(w.as_str()))
     }
 
     pub fn is_paused(&self, now_utc_ms: i64) -> bool {
@@ -74,7 +106,11 @@ impl PrivacySettings {
     /// and title dropped.
     pub fn apply(&self, state: State, now_utc_ms: i64) -> State {
         match state {
-            State::Present(ctx) if self.is_paused(now_utc_ms) || self.is_excluded(&ctx.exe) => {
+            State::Present(ctx)
+                if self.is_paused(now_utc_ms)
+                    || self.is_excluded(&ctx.exe)
+                    || self.is_title_excluded(ctx.title.as_deref()) =>
+            {
                 State::Present(Context {
                     exe: String::new(),
                     title: None,
@@ -184,7 +220,7 @@ mod tests {
 
     #[test]
     fn pause_applies_until_its_end_only() {
-        let p = PrivacySettings { excluded_apps: vec![], paused_until_utc_ms: Some(1_000) };
+        let p = PrivacySettings { paused_until_utc_ms: Some(1_000), ..Default::default() };
         assert!(matches!(p.apply(present("Code.exe"), 999), State::Present(Context { private: true, .. })));
         assert_eq!(p.apply(present("Code.exe"), 1_000), present("Code.exe"));
         let locked = State::Unavailable(Unavailable::Locked);
@@ -205,13 +241,28 @@ mod tests {
     fn settings_round_trip() {
         let db = Storage::open_in_memory().unwrap();
         assert_eq!(PrivacySettings::load(&db).unwrap(), PrivacySettings::default());
-        let mut p = PrivacySettings { excluded_apps: vec![], paused_until_utc_ms: Some(42) };
+        let mut p = PrivacySettings { paused_until_utc_ms: Some(42), ..Default::default() };
         p.set_excluded_apps(&["Bank.exe".into()]);
+        p.set_excluded_titles(&["Banque".into()]);
         p.save(&db).unwrap();
         assert_eq!(PrivacySettings::load(&db).unwrap(), p);
         p.paused_until_utc_ms = None;
         p.save(&db).unwrap();
         assert_eq!(PrivacySettings::load(&db).unwrap(), p);
+    }
+
+    #[test]
+    fn excluded_title_word_makes_the_moment_private() {
+        let mut p = PrivacySettings::default();
+        p.set_excluded_titles(&["  Ma   Banque ".into(), "rh".into(), "médecin".into(), "MÉDECIN".into()]);
+        assert_eq!(p.excluded_titles, vec!["ma banque", "médecin"]);
+        let titled = |t: &str| {
+            State::Present(Context { exe: "chrome.exe".into(), title: Some(t.into()), active: true, call: false, private: false })
+        };
+        assert!(matches!(p.apply(titled("Compte - MA BANQUE - Chrome"), 0), State::Present(Context { private: true, .. })));
+        assert!(matches!(p.apply(titled("RDV Médecin"), 0), State::Present(Context { private: true, .. })));
+        assert_eq!(p.apply(titled("Inbox"), 0), titled("Inbox"));
+        assert!(!p.is_title_excluded(None));
     }
 
     #[test]

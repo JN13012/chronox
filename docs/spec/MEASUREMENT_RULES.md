@@ -115,7 +115,8 @@ pas du travail, du temps actif n'est pas facturable sans validation.
   (15 min, 1 h ou jusqu'au lendemain, depuis la fenêtre ou l'icône) donnent
   du **temps privé** : la durée et l'activité restent comptées, l'application
   et le titre ne sont jamais écrits. Le filtre s'applique avant le découpage
-  en segments. Exclusion de titres : pas encore.
+  en segments. Un titre qui contient un mot exclu (3 lettres au moins, sans
+  casse) donne aussi du temps privé.
 - Toutes les données restent sur le PC. Rien n'est envoyé sans validation
   explicite de l'utilisateur.
 
