@@ -4,6 +4,9 @@
 //! last input. Never keys, clicks, mouse positions, content or screenshots.
 
 #[cfg(windows)]
+#[allow(dead_code)] // wired into the capture once measured (spec §4.3)
+mod browser;
+#[cfg(windows)]
 mod devices;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod input;

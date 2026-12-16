@@ -52,8 +52,17 @@ terminal modifie des fichiers du projet alors que son titre ne dit rien.
   - l'URL est jetée aussitôt, jamais écrite.
 - Nouveau champ du segment : `domain`. Le domaine change le segment, comme
   le titre.
-- Risque à lever par un prototype d'un jour : fiabilité de la lecture selon
-  le navigateur, et coût CPU. Plan B : une extension de navigateur, plus tard.
+- Prototype mesuré le 16 décembre 2026 (`capture/browser.rs`, test manuel
+  `probe_address_bars`) :
+  - Chrome : domaine lu 20 fois sur 20, en 17 ms de médiane (105 ms au plus,
+    à la première lecture) ;
+  - Edge : aucune fenêtre ouverte pendant la mesure ; Firefox et Brave non
+    installés, donc non vérifiés ;
+  - coût côté Chrome : invisible dans le bruit de sa propre activité (11 s
+    de CPU par minute avec 120 lectures, entre 17 et 48 s sans lecture).
+  À la mise en service, la lecture se fait seulement quand le titre change,
+  hors du contrôle des lectures lentes (100 ms). Plan B si un navigateur
+  résiste : une extension, plus tard.
 
 ### 4.4 Exclusion de titres — faite
 
@@ -74,8 +83,8 @@ La branche Git du dossier courant est reportée : VS Code ne pèse que 1 %, et
 
 1. Ordre : 4.2 avant 4.3 ? Il est justifié par la part de Claude, mais
    reste à confirmer sur des journées validées.
-2. Sites avec début de chemin : la correspondance se fait au moment de la
-   capture. Un site déclaré plus tard ne reconnaît donc pas le passé, seul
-   le domaine reste. Acceptable ?
+2. ~~Sites avec début de chemin~~ — **tranché le 16 décembre 2026** : la
+   correspondance se fait au moment de la capture ; un site déclaré plus
+   tard ne reconnaît pas le passé, seul le domaine reste. Accepté.
 3. Conservation des titres bruts après validation (question ouverte de la
    décision 003) : à trancher avant 4.3, qui ajoute une donnée.

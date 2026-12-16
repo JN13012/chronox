@@ -174,7 +174,7 @@ unsafe fn window_title(hwnd: HWND) -> Option<String> {
     sanitize_title(&String::from_utf16_lossy(&buf[..copied as usize]))
 }
 
-unsafe fn exe_name(hwnd: HWND) -> String {
+pub(super) unsafe fn exe_name(hwnd: HWND) -> String {
     let mut pid = 0u32;
     unsafe { GetWindowThreadProcessId(hwnd, Some(&mut pid)) };
     if pid == 0 {
