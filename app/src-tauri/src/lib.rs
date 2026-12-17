@@ -15,6 +15,7 @@ mod review;
 mod segmenter;
 mod storage;
 mod timeline;
+mod v0import;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -389,6 +390,11 @@ fn rename_project(id: i64, name: String, core: tauri::State<'_, Arc<Core>>) -> R
 fn list_subfolders(path: String) -> Result<Vec<String>, String> {
     let folder = projects::normalize_folder(&path).ok_or("chemin absolu attendu, ex. C:\\Users\\moi\\projets")?;
     projects::subfolders(&folder).map_err(|e| format!("dossier illisible : {e}"))
+}
+
+/// Command-line import of the v0 history, for the `import-v0` tool.
+pub fn import_v0_cli(args: &[String]) -> i32 {
+    v0import::cli(args)
 }
 
 /// Watches the folders of these projects, and only those, and matches

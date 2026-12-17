@@ -133,6 +133,9 @@ export default function Inspector(props: {
             <div>
               <span className="label">Temps de session</span>
               <strong>{formatDuration(view.sessionUs)}</strong>
+              {view.unmeasuredUs > 0 && (
+                <span className="label">dont {formatDuration(view.unmeasuredUs)} sans mesure d'activité (v0)</span>
+              )}
             </div>
             <div>
               <span className="label">Temps actif</span>

@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Chronox - automatic, local time tracking"
 authors = ["Chronox"]
 edition = "2024"
+default-run = "chronox"
 
 [lib]
 # The `_lib` suffix keeps the lib name distinct from the bin name (cargo#8519 on Windows).

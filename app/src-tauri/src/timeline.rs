@@ -16,6 +16,8 @@ pub struct DayView {
     pub session_us: u64,
     /// Active time measured within the day, microseconds.
     pub active_us: u64,
+    /// Session time without activity measure (imported v0), microseconds.
+    pub unmeasured_us: u64,
 }
 
 /// UTC bounds `[start, end)` of a local calendar day (23 or 25 h on DST days).
@@ -47,11 +49,15 @@ pub fn clipped_duration_us(seg: &StoredSegment, from: i64, to: i64) -> u64 {
 pub fn build_day_view(day: NaiveDate, from: i64, to: i64, segments: Vec<StoredSegment>) -> DayView {
     let mut session_us = 0;
     let mut active_us = 0;
+    let mut unmeasured_us = 0;
     for seg in &segments {
         let d = clipped_duration_us(seg, from, to);
         session_us += d;
         if seg.active {
             active_us += d;
+        }
+        if !seg.activity_measured() {
+            unmeasured_us += d;
         }
     }
     DayView {
@@ -61,6 +67,7 @@ pub fn build_day_view(day: NaiveDate, from: i64, to: i64, segments: Vec<StoredSe
         segments,
         session_us,
         active_us,
+        unmeasured_us,
     }
 }
 
@@ -82,6 +89,7 @@ mod tests {
             domain: None,
             site_project_id: None,
             title_project_id: None,
+            source: None,
         }
     }
 

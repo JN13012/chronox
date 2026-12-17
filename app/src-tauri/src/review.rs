@@ -786,6 +786,7 @@ mod tests {
             domain: None,
             site_project_id: None,
             title_project_id: None,
+            source: None,
         }
     }
 

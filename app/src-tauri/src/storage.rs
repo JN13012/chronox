@@ -10,7 +10,7 @@ use crate::segmenter::Segment;
 #[cfg(test)]
 use crate::segmenter::Context;
 
-pub const SCHEMA_VERSION: i32 = 9;
+pub const SCHEMA_VERSION: i32 = 10;
 
 #[derive(Debug)]
 pub enum StorageError {
@@ -73,6 +73,28 @@ pub struct StoredSegment {
     pub site_project_id: Option<i64>,
     /// Project the title made recognizable, frozen when the title was deleted.
     pub title_project_id: Option<i64>,
+    /// `None` for live capture; `v0`, `v0-unmeasured` or `v0-legacy` for
+    /// imported history (docs/spec/V0_IMPORT.md).
+    pub source: Option<String>,
+}
+
+impl StoredSegment {
+    /// Whether activity was measured during this time (always, except in
+    /// part of the imported v0 history).
+    pub fn activity_measured(&self) -> bool {
+        !matches!(self.source.as_deref(), Some("v0-unmeasured" | "v0-legacy"))
+    }
+}
+
+/// Imported time without context, written as is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSegment {
+    pub start_utc_ms: i64,
+    pub end_utc_ms: i64,
+    pub duration_us: u64,
+    pub exe: String,
+    pub active: bool,
+    pub source: String,
 }
 
 pub struct Storage {
@@ -240,6 +262,15 @@ impl Storage {
             )?;
             tx.commit()?;
         }
+        if version < 10 {
+            // Origin of a segment: live capture, or imported v0 history.
+            let tx = conn.unchecked_transaction()?;
+            tx.execute_batch(
+                "ALTER TABLE segments ADD COLUMN source TEXT;
+                 PRAGMA user_version = 10;",
+            )?;
+            tx.commit()?;
+        }
         Ok(Self { conn })
     }
 
@@ -278,7 +309,7 @@ impl Storage {
     pub fn segments_between(&self, from_utc_ms: i64, to_utc_ms: i64) -> Result<Vec<StoredSegment>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, start_utc_ms, end_utc_ms, duration_us, exe, title, active, call, private,
-                    domain, site_project_id, title_project_id
+                    domain, site_project_id, title_project_id, source
              FROM segments
              WHERE start_utc_ms < ?2 AND end_utc_ms >= ?1
              ORDER BY start_utc_ms, id",
@@ -297,9 +328,32 @@ impl Storage {
                 domain: r.get(9)?,
                 site_project_id: r.get(10)?,
                 title_project_id: r.get(11)?,
+                source: r.get(12)?,
             })
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Start of the oldest segment captured live (not imported).
+    pub fn first_live_segment_ms(&self) -> Result<Option<i64>> {
+        Ok(self.conn.query_row("SELECT MIN(start_utc_ms) FROM segments WHERE source IS NULL", [], |r| r.get(0))?)
+    }
+
+    /// Replaces all imported segments: all of them, or none.
+    pub fn replace_imported(&self, segments: &[NewSegment]) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        tx.execute("DELETE FROM segments WHERE source IS NOT NULL", [])?;
+        {
+            let mut stmt = tx.prepare(
+                "INSERT INTO segments (start_utc_ms, end_utc_ms, duration_us, exe, active, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?;
+            for s in segments {
+                stmt.execute(params![s.start_utc_ms, s.end_utc_ms, s.duration_us as i64, s.exe, s.active, s.source])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
     }
 
     pub fn setting(&self, key: &str) -> Result<Option<String>> {

@@ -49,6 +49,7 @@ export interface DayView {
   segments: Segment[];
   sessionUs: number;
   activeUs: number;
+  unmeasuredUs: number;
 }
 
 export const getStatus = () => invoke<LiveStatus>("get_status");
