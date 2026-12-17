@@ -31,7 +31,8 @@ const MIN_KEYWORD_CHARS: usize = 3;
 const FOLDER_MIN_MINUTES: u64 = 2;
 
 pub const PROJECT_COLORS: [&str; 8] = [
-    "#2F5FD0", "#C46A12", "#1F8A70", "#7A4FC9", "#B8336A", "#4A6B8A", "#8A6D1F", "#2E7D9A",
+    // Bright enough on the dark theme; amber is kept for "to classify".
+    "#A78BFA", "#22D3EE", "#F472B6", "#34D399", "#60A5FA", "#E879F9", "#A3E635", "#FB923C",
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]

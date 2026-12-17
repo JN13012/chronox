@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  DayRhythm,
   Project,
   Review,
   ReviewItem,
@@ -15,10 +16,11 @@ import {
   reopenDay,
   validateDay,
 } from "./api";
+import { HeatLegend, YearHeatmap, addDays, between, byDay, hm, mondayOf, parseDay, sumWorked } from "./charts";
 import { formatDuration, formatHourMinute, localDay } from "./format";
 
 const REFRESH_MS = 30_000;
-const PAUSE_COLOR = "#A3A39B";
+const PAUSE_COLOR = "#8B87AE";
 
 function shiftDay(day: string, delta: number): string {
   const [y, m, d] = day.split("-").map(Number);
@@ -35,43 +37,61 @@ const hours = (us: number) => (us / 3_600_000_000).toFixed(2).replace(".", ",");
 const sameTarget = (a: Target | null, b: Target | null) =>
   !!a && !!b && a.type === b.type && (a.type === "pause" || (b.type === "project" && a.id === b.id));
 const itemKey = (i: ReviewItem) => `${i.kind}:${i.startUtcMs}`;
+const plural = (n: number, word: string) => `${n} ${word}${n > 1 ? "s" : ""}`;
 
-export default function EveningReview(props: { onError: (e: string | null) => void; onManageProjects: () => void }) {
-  const { onError, onManageProjects } = props;
+interface Props {
+  onError: (e: string | null) => void;
+  onManageProjects: () => void;
+  onShowRhythm: () => void;
+  onRemaining: (n: number) => void;
+  onChanged: () => void;
+  rhythm: DayRhythm[] | null;
+}
+
+export default function EveningReview(props: Props) {
+  const { onError, onManageProjects, onShowRhythm, onRemaining, onChanged, rhythm } = props;
   const [day, setDay] = useState(localDay());
   const [review, setReview] = useState<Review | null>(null);
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [creating, setCreating] = useState<string | null>(null);
+  const [triage, setTriage] = useState(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
   const isToday = day === localDay();
 
   const run = useCallback(
-    async (action: () => Promise<Review>) => {
+    async (action: () => Promise<Review>, changes = true) => {
       setBusy(true);
       try {
         setReview(await action());
         onError(null);
+        if (changes) onChanged();
       } catch (e) {
         onError(String(e));
       } finally {
         setBusy(false);
       }
     },
-    [onError],
+    [onError, onChanged],
   );
 
   useEffect(() => {
     setEditing(null);
     setCreating(null);
-    run(() => getReview(day));
+    setTriage(false);
+    run(() => getReview(day), false);
   }, [day, run]);
 
-  // Today keeps growing; refresh unless the user is typing a project name.
+  // Today keeps growing; refresh unless the user is typing or classifying.
   useEffect(() => {
-    if (!isToday || creating) return;
+    if (!isToday || creating || triage) return;
     const id = window.setInterval(() => getReview(day).then(setReview, (e) => onError(String(e))), REFRESH_MS);
     return () => window.clearInterval(id);
-  }, [day, isToday, creating, onError]);
+  }, [day, isToday, creating, triage, onError]);
+
+  useEffect(() => {
+    if (review && review.day === localDay()) onRemaining(review.validatedUtcMs === null ? review.remaining : 0);
+  }, [review, onRemaining]);
 
   const projects = useMemo(() => review?.totals.map((t) => t.project) ?? [], [review]);
 
@@ -89,6 +109,7 @@ export default function EveningReview(props: { onError: (e: string | null) => vo
       setEditing(null);
       setReview(await assignItem(day, item, { type: "project", id: p.id }));
       onError(null);
+      onChanged();
     } catch (e) {
       onError(String(e));
     } finally {
@@ -96,20 +117,29 @@ export default function EveningReview(props: { onError: (e: string | null) => vo
     }
   };
 
-  const nav = (
-    <nav className="day-nav review-nav">
-      <button onClick={() => setDay(shiftDay(day, -1))} aria-label="Jour précédent">
-        ‹
-      </button>
-      <strong>{dayTitle(day)}</strong>
-      <button onClick={() => setDay(shiftDay(day, 1))} disabled={isToday} aria-label="Jour suivant">
-        ›
-      </button>
-      {!isToday && <button onClick={() => setDay(localDay())}>Aujourd'hui</button>}
-    </nav>
+  const head = (
+    <header className="page-head">
+      <div>
+        <nav className="day-nav eyebrow" aria-label="Changer de jour">
+          <button className="ghost" onClick={() => setDay(shiftDay(day, -1))} aria-label="Jour précédent">
+            ‹
+          </button>
+          <span>{dayTitle(day)}</span>
+          <button className="ghost" onClick={() => setDay(shiftDay(day, 1))} disabled={isToday} aria-label="Jour suivant">
+            ›
+          </button>
+          {!isToday && (
+            <button className="ghost" onClick={() => setDay(localDay())}>
+              Aujourd'hui
+            </button>
+          )}
+        </nav>
+        <h1>{isToday ? "Ta journée" : dayTitle(day)}</h1>
+      </div>
+    </header>
   );
 
-  if (!review) return nav;
+  if (!review) return head;
 
   const r = review;
   const active = r.items.filter((i) => i.kind === "active");
@@ -117,109 +147,488 @@ export default function EveningReview(props: { onError: (e: string | null) => vo
   const pending = r.items.filter((i) => !i.assigned && i.suggestion).length;
   const attributedPct = r.activeUs > 0 ? Math.round(((r.activeUs - r.unassignedUs) / r.activeUs) * 100) : 0;
   const empty = r.bands.length === 0;
+  const validated = r.validatedUtcMs !== null;
+  const worked = r.totals.reduce((a, t) => a + t.totalUs, 0);
 
   return (
-    <div className="review">
-      {nav}
-
-      <section className="review-summary">
-        <div className="figures">
-          <div>
-            <span className="label">Temps actif</span>
-            <strong className="big">{formatDuration(r.activeUs)}</strong>
-          </div>
-          <div>
-            <span className="label">Attribué</span>
-            <strong>{attributedPct} %</strong>
-          </div>
-          <div>
-            <span className="label">Reste à classer</span>
-            <strong>{r.remaining === 0 ? "rien" : `${r.remaining} élément${r.remaining > 1 ? "s" : ""}`}</strong>
-          </div>
-        </div>
-        {r.validatedUtcMs === null ? (
-          <div className="actions">
-            <button disabled={busy || pending === 0} onClick={() => run(() => acceptSuggestions(day))}>
-              Accepter les suggestions{pending > 0 ? ` (${pending})` : ""}
-            </button>
-            <button className="primary" disabled={busy || empty} onClick={() => run(() => validateDay(day))}>
-              Valider la journée
-            </button>
-          </div>
-        ) : (
-          <div className="actions">
-            <span className="validated">Validée à {formatHourMinute(r.validatedUtcMs)}</span>
-            <button disabled={busy} onClick={() => run(() => reopenDay(day))}>
-              Rouvrir la journée
-            </button>
-          </div>
-        )}
-      </section>
+    <>
+      {head}
+      <WorkedCards day={day} workedUs={worked} unassignedUs={r.unassignedUs} rhythm={rhythm} />
+      <p className="note">
+        Temps travaillé = temps attribué à un projet + temps ajouté à la main, sans les pauses ni le temps privé.
+      </p>
 
       {empty ? (
-        <p className="empty">Aucune mesure enregistrée pour ce jour.</p>
+        <section className="glass card">
+          <p className="empty">Aucune mesure enregistrée pour ce jour.</p>
+        </section>
       ) : (
-        <>
-          <Frieze review={r} projects={projects} />
+        <div className="day-grid">
+          <div className="day-main">
+            <section className="glass tonight" aria-label="Revue du soir">
+              <div className="tonight-head">
+                <div className="tonight-title">
+                  <Ring pct={attributedPct} />
+                  <div>
+                    <span className="kicker">{isToday ? "Ce soir" : "Revue du jour"}</span>
+                    <strong>
+                      {validated
+                        ? `Journée validée à ${formatHourMinute(r.validatedUtcMs!)}`
+                        : r.remaining > 0
+                          ? `${plural(r.remaining, "plage")} à classer`
+                          : "Tout est classé"}
+                    </strong>
+                    <p>
+                      {validated
+                        ? "Feuille de temps et daily report prêts plus bas."
+                        : "Le reste a été reconnu par tes mots-clés, dossiers et sites."}
+                    </p>
+                  </div>
+                </div>
+                {validated ? (
+                  <div className="actions">
+                    <button disabled={busy} onClick={() => run(() => reopenDay(day))}>
+                      Rouvrir la journée
+                    </button>
+                  </div>
+                ) : (
+                  <div className="actions">
+                    {pending > 0 && (
+                      <button disabled={busy} onClick={() => run(() => acceptSuggestions(day))}>
+                        Accepter {pending > 1 ? `les ${pending} suggestions` : "la suggestion"}
+                      </button>
+                    )}
+                    {r.remaining > 0 && (
+                      <button className="primary" disabled={busy} onClick={() => setTriage(true)}>
+                        Classer {r.remaining > 1 ? `les ${r.remaining} plages` : "la plage"}
+                      </button>
+                    )}
+                    <button
+                      className={r.remaining === 0 ? "primary" : undefined}
+                      disabled={busy}
+                      onClick={() => run(() => validateDay(day))}
+                    >
+                      Valider la journée
+                    </button>
+                  </div>
+                )}
+              </div>
+              <Frieze review={r} projects={projects} />
+            </section>
 
-          {r.validatedUtcMs !== null ? (
-            <>
-              <TimeSheet review={r} />
-              <DailyReportCard day={day} onError={onError} />
-            </>
-          ) : (
-            <div className="review-columns">
-              <div className="review-list">
+            {validated ? (
+              <>
+                <TimeSheet review={r} />
+                <DailyReportCard day={day} onError={onError} />
+              </>
+            ) : (
+              <>
                 {projects.length === 0 && (
                   <p className="hint-box">
-                    Aucun projet déclaré. Crée-le depuis un élément avec « + Nouveau projet » : son nom sert de premier
-                    mot-clé, et les fenêtres dont le titre le contient seront attribuées d'office.
+                    Aucun projet déclaré. Crée-le pendant le classement avec « + Nouveau projet » : son nom sert de
+                    premier mot-clé, et les fenêtres dont le titre le contient seront attribuées d'office.
                   </p>
                 )}
-                <ItemGroup
-                  title="Temps actif à classer"
-                  sub="regroupé par plage"
-                  items={active}
-                  projects={projects}
-                  busy={busy}
-                  editing={editing}
-                  creating={creating}
-                  onEdit={setEditing}
-                  onCreating={setCreating}
-                  onAssign={assign}
-                  onCreate={createAndAssign}
-                />
-                <ManualTime
-                  review={r}
-                  projects={projects}
-                  busy={busy}
-                  onAdd={(start, end, projectId) => run(() => addManualEntry(day, start, end, projectId))}
-                  onDelete={(id) => run(() => deleteManualEntry(day, id))}
-                />
-                <ItemGroup
-                  title="Absences de 10 min ou plus"
-                  sub="réunion, appel ou pause ?"
-                  items={absences}
-                  projects={projects}
-                  busy={busy}
-                  editing={editing}
-                  creating={creating}
-                  onEdit={setEditing}
-                  onCreating={setCreating}
-                  onAssign={assign}
-                  onCreate={createAndAssign}
-                />
-              </div>
-              <Totals review={r} onManageProjects={onManageProjects} />
-            </div>
-          )}
-        </>
+                <section className="glass card">
+                  <ManualTime
+                    review={r}
+                    projects={projects}
+                    busy={busy}
+                    onAdd={(start, end, projectId) => run(() => addManualEntry(day, start, end, projectId))}
+                    onDelete={(id) => run(() => deleteManualEntry(day, id))}
+                  />
+                </section>
+                <details className="glass card details">
+                  <summary>
+                    Détail des plages
+                    <span className="hint">
+                      {active.length + absences.length} plages · changer une attribution déjà faite
+                    </span>
+                  </summary>
+                  <ItemGroup
+                    title="Temps actif"
+                    sub="regroupé par plage"
+                    items={active}
+                    projects={projects}
+                    busy={busy}
+                    editing={editing}
+                    creating={creating}
+                    onEdit={setEditing}
+                    onCreating={setCreating}
+                    onAssign={assign}
+                    onCreate={createAndAssign}
+                  />
+                  <ItemGroup
+                    title="Absences de 10 min ou plus"
+                    sub="réunion, appel ou pause ?"
+                    items={absences}
+                    projects={projects}
+                    busy={busy}
+                    editing={editing}
+                    creating={creating}
+                    onEdit={setEditing}
+                    onCreating={setCreating}
+                    onAssign={assign}
+                    onCreate={createAndAssign}
+                  />
+                </details>
+              </>
+            )}
+          </div>
+          <div className="day-side">
+            <Totals review={r} onManageProjects={onManageProjects} />
+          </div>
+        </div>
       )}
+
+      <YearCard rhythm={rhythm} onShowRhythm={onShowRhythm} />
+
+      {triage && !validated && (
+        <TriageDialog
+          review={r}
+          projects={projects}
+          busy={busy}
+          onAssign={(item, target) => {
+            // Quick picks are saved one after the other, in the order made.
+            queue.current = queue.current.then(() => run(() => assignItem(day, item, target)));
+          }}
+          onCreate={createAndAssign}
+          onValidate={() => {
+            setTriage(false);
+            queue.current = queue.current.then(() => run(() => validateDay(day)));
+          }}
+          onClose={() => setTriage(false)}
+        />
+      )}
+    </>
+  );
+}
+
+function Ring({ pct }: { pct: number }) {
+  const c = 2 * Math.PI * 36;
+  return (
+    <svg width="88" height="88" viewBox="0 0 92 92" role="img" aria-label={`${pct} % du temps actif attribué à un projet`}>
+      <defs>
+        <linearGradient id="ringG" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#a78bfa" />
+          <stop offset="1" stopColor="#67e8f9" />
+        </linearGradient>
+      </defs>
+      <circle cx="46" cy="46" r="36" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="8" />
+      <circle
+        cx="46"
+        cy="46"
+        r="36"
+        fill="none"
+        stroke="url(#ringG)"
+        strokeWidth="8"
+        strokeLinecap="round"
+        strokeDasharray={`${((c * pct) / 100).toFixed(1)} 999`}
+        transform="rotate(-90 46 46)"
+        style={{ filter: "drop-shadow(0 0 5px rgba(103,232,249,0.6))" }}
+      />
+      <text x="46" y="52" textAnchor="middle" fill="#f1eeff" fontSize="18" fontWeight="600" fontFamily="Bahnschrift, sans-serif">
+        {pct} %
+      </text>
+    </svg>
+  );
+}
+
+/** Worked time of the shown day, its week, month and year. The shown day uses the live review. */
+function WorkedCards(props: { day: string; workedUs: number; unassignedUs: number; rhythm: DayRhythm[] | null }) {
+  const { day, workedUs, unassignedUs, rhythm } = props;
+  const date = parseDay(day);
+  const map = useMemo(() => byDay(rhythm ?? []), [rhythm]);
+  const others = (days: DayRhythm[]) => sumWorked(days.filter((d) => d.day !== day)) + workedUs;
+  const week = between(map, mondayOf(date), addDays(mondayOf(date), 6));
+  const month = between(map, new Date(date.getFullYear(), date.getMonth(), 1), new Date(date.getFullYear(), date.getMonth() + 1, 0));
+  const year = between(map, new Date(date.getFullYear(), 0, 1), new Date(date.getFullYear(), 11, 31));
+  const weekUs = others(week);
+  const monthUs = others(month);
+  const yearUs = others(year);
+  const workedDays = (days: DayRhythm[]) => days.filter((d) => d.workedUs > 0 || d.day === day).length || 1;
+  const validatedIn = week.filter((d) => d.validated).length;
+  const v0Year = year.reduce((a, d) => a + d.v0Us, 0);
+  const monthName = date.toLocaleDateString("fr-FR", { month: "long" });
+  const isToday = day === localDay();
+  const loading = rhythm === null;
+  return (
+    <section className="kpis" aria-label="Temps travaillé">
+      <div className="glass kpi glow-violet">
+        <div className="planet" aria-hidden="true" />
+        <span className="kpi-label">{isToday ? "Aujourd'hui" : "Ce jour-là"}</span>
+        <strong>{hm(workedUs) === "—" ? "0 h 00" : hm(workedUs)}</strong>
+        <span className="kpi-sub">{unassignedUs > 0 ? `+ ${hm(unassignedUs)} encore à classer` : "tout est attribué"}</span>
+      </div>
+      <div className="glass kpi glow-cyan">
+        <span className="kpi-label">Cette semaine</span>
+        <strong>{loading ? "…" : hm(weekUs)}</strong>
+        <span className="kpi-sub">
+          {validatedIn} jour{validatedIn > 1 ? "s" : ""} validé{validatedIn > 1 ? "s" : ""} sur {week.length || 1}
+        </span>
+      </div>
+      <div className="glass kpi">
+        <span className="kpi-label">{monthName.charAt(0).toUpperCase() + monthName.slice(1)}</span>
+        <strong>{loading ? "…" : hm(monthUs)}</strong>
+        <span className="kpi-sub">moyenne {hm(monthUs / workedDays(month))} par jour travaillé</span>
+      </div>
+      <div className="glass kpi">
+        <span className="kpi-label">{date.getFullYear()}</span>
+        <strong>{loading ? "…" : hm(yearUs)}</strong>
+        <span className="kpi-sub">{v0Year > 0 ? `+ ${hm(v0Year)} d'historique v0 sans projet` : "depuis le 1er janvier"}</span>
+      </div>
+    </section>
+  );
+}
+
+function YearCard({ rhythm, onShowRhythm }: { rhythm: DayRhythm[] | null; onShowRhythm: () => void }) {
+  const map = useMemo(() => byDay(rhythm ?? []), [rhythm]);
+  const year = new Date().getFullYear();
+  return (
+    <section className="glass card" aria-label={`Rythme ${year}`}>
+      <div className="page-head" style={{ alignItems: "center", paddingTop: 0 }}>
+        <h2>Rythme {year}</h2>
+        <button className="ghost" onClick={onShowRhythm}>
+          Voir le rythme de l'année ›
+        </button>
+      </div>
+      {rhythm === null ? <p className="hint">Chargement de l'historique…</p> : <YearHeatmap year={year} days={map} cell={12} />}
+      <HeatLegend />
+    </section>
+  );
+}
+
+/** One range at a time, the suggestion first; digits pick, Escape closes. */
+function TriageDialog(props: {
+  review: Review;
+  projects: Project[];
+  busy: boolean;
+  onAssign: (item: ReviewItem, target: Target) => void;
+  onCreate: (item: ReviewItem, name: string) => void;
+  onValidate: () => void;
+  onClose: () => void;
+}) {
+  const { review, projects, busy, onAssign, onCreate, onValidate, onClose } = props;
+  // The queue is fixed when the dialog opens, so choices do not reorder it.
+  const [queue] = useState(() => review.items.filter((i) => !i.assigned).map(itemKey));
+  const [index, setIndex] = useState(0);
+  const [naming, setNaming] = useState(false);
+  const [name, setName] = useState("");
+  const dialogRef = useRef<HTMLElement>(null);
+
+  const done = index >= queue.length;
+  const item = done ? undefined : review.items.find((i) => itemKey(i) === queue[index]);
+  const suggested = item?.suggestion?.target ?? null;
+
+  const choices: { target: Target; label: string; color: string }[] = item
+    ? projects.map((p) => ({ target: { type: "project", id: p.id } as Target, label: p.name, color: p.color }))
+    : [];
+  if (item?.kind === "absence") choices.push({ target: { type: "pause" }, label: "Pause", color: PAUSE_COLOR });
+  choices.sort((a, b) => Number(sameTarget(b.target, suggested)) - Number(sameTarget(a.target, suggested)));
+
+  const next = () => {
+    setNaming(false);
+    setName("");
+    setIndex((i) => i + 1);
+  };
+  // Choices are saved in order by the core; the next range shows at once.
+  const pick = (target: Target) => {
+    if (!item) return;
+    onAssign(item, target);
+    next();
+  };
+
+  useEffect(() => {
+    dialogRef.current?.querySelector<HTMLElement>(".choice, .primary")?.focus();
+  }, [index]);
+
+  // Keys work wherever the focus is while the dialog is open.
+  const keys = useRef<(e: KeyboardEvent) => void>(() => {});
+  keys.current = (e: KeyboardEvent) => {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      onClose();
+      return;
+    }
+    if (naming || !item || e.ctrlKey || e.altKey || e.metaKey) return;
+    const n = Number(e.key);
+    if (Number.isInteger(n) && n >= 1 && n <= Math.min(9, choices.length)) {
+      e.preventDefault();
+      pick(choices[n - 1].target);
+    }
+  };
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => keys.current(e);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  const range = item ? `${formatHourMinute(item.startUtcMs)} – ${formatHourMinute(item.endUtcMs)}` : "";
+  const left = review.items.filter((i) => !i.assigned).length;
+
+  return (
+    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <section
+        ref={dialogRef}
+        className="glass dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="triage-title"
+      >
+        <div className="dialog-head">
+          <div>
+            <span className="kicker">Classer ta journée</span>
+            <strong id="triage-title">
+              {done ? (left > 0 ? `${plural(left, "plage")} laissée${left > 1 ? "s" : ""} pour plus tard` : "Tout est classé") : `Plage ${index + 1} sur ${queue.length}`}
+            </strong>
+          </div>
+          <button className="icon-button" onClick={onClose} aria-label="Fermer">
+            <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M6 6l12 12M18 6L6 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+            </svg>
+          </button>
+        </div>
+        <div className="progress" aria-hidden="true">
+          {queue.map((k, i) => (
+            <span key={k} className={i === index ? "current" : i < index ? "done" : ""} />
+          ))}
+        </div>
+        <Frieze review={review} projects={projects} current={item} compact />
+
+        {!done && !item && (
+          <>
+            <p className="hint">Cette plage a changé depuis l'ouverture (la mesure continue). Passe à la suivante.</p>
+            <div className="dialog-foot">
+              <span />
+              <button onClick={next}>Suivante ›</button>
+            </div>
+          </>
+        )}
+
+        {item && (
+          <>
+            <div className="triage-range">
+              <strong>
+                {range} <span>· {formatDuration(item.durationUs)}</span>
+              </strong>
+              <p>{item.hint}</p>
+              {item.suggestion && (
+                <p className="reason">
+                  Suggestion : {item.suggestion.reason}
+                </p>
+              )}
+            </div>
+            {choices.length === 0 && !naming && (
+              <p className="hint">Aucun projet pour l'instant : crée le premier ci-dessous.</p>
+            )}
+            <div className="choices">
+              {choices.map((c, i) => {
+                const sug = sameTarget(c.target, suggested);
+                const sel = sameTarget(c.target, item.assigned);
+                return (
+                  <button
+                    key={c.target.type === "project" ? c.target.id : "pause"}
+                    className={`choice${sug ? " suggested" : ""}${sel ? " selected" : ""}`}
+                    aria-pressed={sel}
+                    onClick={() => pick(c.target)}
+                  >
+                    <span className="dot" style={{ background: c.color, boxShadow: `0 0 8px ${c.color}` }} />
+                    <span className="choice-label">
+                      <span>{c.label}</span>
+                      {sug && <small>Suggéré</small>}
+                    </span>
+                    {i < 9 && <kbd>{i + 1}</kbd>}
+                  </button>
+                );
+              })}
+              {!naming && (
+                <button className="choice new" disabled={busy} onClick={() => setNaming(true)}>
+                  + Nouveau projet
+                </button>
+              )}
+            </div>
+            {naming && (
+              <div className="create">
+                <label htmlFor="triage-new">Nom du projet</label>
+                <input
+                  id="triage-new"
+                  autoFocus
+                  value={name}
+                  maxLength={60}
+                  placeholder="ex. Client Beta"
+                  onChange={(e) => setName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" && name.trim()) {
+                      onCreate(item, name.trim());
+                      next();
+                    }
+                  }}
+                />
+                <button
+                  className="primary"
+                  disabled={busy || !name.trim()}
+                  onClick={() => {
+                    onCreate(item, name.trim());
+                    next();
+                  }}
+                >
+                  Créer et attribuer
+                </button>
+                <button className="link" onClick={() => setNaming(false)}>
+                  Annuler
+                </button>
+              </div>
+            )}
+            <div className="dialog-foot">
+              <button className="ghost" disabled={index === 0} onClick={() => setIndex((i) => Math.max(0, i - 1))}>
+                ‹ Précédente
+              </button>
+              <span>Choisir un projet passe à la suivante · touches 1 à {Math.min(9, Math.max(1, choices.length))} · Échap pour fermer</span>
+              <button className="ghost" onClick={next}>
+                Plus tard ›
+              </button>
+            </div>
+          </>
+        )}
+
+        {done && (
+          <>
+            <p>
+              {left > 0
+                ? "Tu peux valider quand même : le temps non classé restera « non attribué »."
+                : "Voici ta journée par projet. Une fois validée, la feuille de temps et le daily report sont prêts."}
+            </p>
+            <div className="card" style={{ padding: 0 }}>
+              {review.totals
+                .filter((t) => t.totalUs > 0)
+                .map((t) => (
+                  <div key={t.project.id} className="total-row">
+                    <div>
+                      <span>
+                        <i className="dot" style={{ background: t.project.color }} />
+                        {t.project.name}
+                      </span>
+                      <strong>{formatDuration(t.totalUs)}</strong>
+                    </div>
+                  </div>
+                ))}
+            </div>
+            <div className="actions" style={{ justifyContent: "flex-end" }}>
+              <button onClick={() => setIndex(0)}>Revoir les plages</button>
+              <button className="primary" disabled={busy} onClick={onValidate}>
+                Valider la journée
+              </button>
+            </div>
+          </>
+        )}
+      </section>
     </div>
   );
 }
 
-function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
+function Frieze(props: { review: Review; projects: Project[]; current?: ReviewItem; compact?: boolean }) {
+  const { review, projects, current, compact } = props;
+  if (review.bands.length === 0) return null;
   const first = review.bands[0].startUtcMs;
   const last = review.bands.reduce((m, b) => Math.max(m, b.endUtcMs), first);
   const startHour = new Date(first);
@@ -233,13 +642,14 @@ function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
   const ticks: number[] = [];
   for (let t = from; t <= to; t += 3_600_000) ticks.push(t);
   const step = ticks.length > 13 ? 2 : 1;
+  const isCurrent = (s: number, e: number) => !!current && s < current.endUtcMs && e > current.startUtcMs;
   return (
     <section className="frieze" aria-label="Frise de la journée">
       <div className="track">
         {review.bands.map((b, i) => (
           <span
             key={i}
-            className={`band band-${b.kind}`}
+            className={`band band-${b.kind}${isCurrent(b.startUtcMs, b.endUtcMs) ? " current" : ""}`}
             style={{
               left: `${pct(b.startUtcMs)}%`,
               width: `${Math.max(pct(b.endUtcMs) - pct(b.startUtcMs), 0.15)}%`,
@@ -247,6 +657,7 @@ function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
               ...(b.kind === "manual"
                 ? { background: `repeating-linear-gradient(45deg, ${color(b.projectId)} 0 4px, transparent 4px 7px)` }
                 : {}),
+              ...(current && !isCurrent(b.startUtcMs, b.endUtcMs) ? { opacity: 0.5 } : {}),
             }}
             title={`${formatHourMinute(b.startUtcMs)} – ${formatHourMinute(b.endUtcMs)}`}
           />
@@ -261,23 +672,25 @@ function Frieze({ review, projects }: { review: Review; projects: Project[] }) {
           ) : null,
         )}
       </div>
-      <div className="legend">
-        <span>
-          <i className="band-todo" /> Actif, à classer
-        </span>
-        <span>
-          <i className="band-absence" /> Absence
-        </span>
-        <span>
-          <i className="band-pause" /> Pause
-        </span>
-        <span>
-          <i className="band-private" /> Temps privé
-        </span>
-        <span>
-          <i className="band-manual-legend" /> Ajouté à la main
-        </span>
-      </div>
+      {!compact && (
+        <div className="legend">
+          <span>
+            <i className="band-todo" /> Actif, à classer
+          </span>
+          <span>
+            <i className="band-absence" /> Absence
+          </span>
+          <span>
+            <i className="band-pause" /> Pause
+          </span>
+          <span>
+            <i className="band-private" /> Temps privé
+          </span>
+          <span>
+            <i className="band-manual-legend" /> Ajouté à la main
+          </span>
+        </div>
+      )}
     </section>
   );
 }
@@ -302,12 +715,12 @@ function ItemGroup(props: GroupProps) {
   const left = items.filter((i) => !i.assigned).length;
   return (
     <section className="item-group">
-      <h2>
+      <h3>
         {title}
         <span>
-          {left} sur {items.length} · {sub}
+          {left} à classer sur {items.length} · {sub}
         </span>
-      </h2>
+      </h3>
       {items.map((item) => (
         <ItemCard key={itemKey(item)} item={item} {...props} />
       ))}
@@ -421,20 +834,26 @@ function Totals({ review, onManageProjects }: { review: Review; onManageProjects
   const shown = review.totals.filter((t) => t.totalUs > 0);
   const max = Math.max(1, ...shown.map((t) => t.totalUs));
   return (
-    <aside className="totals-card">
+    <aside className="glass card">
       <h2>Par projet</h2>
       {shown.length === 0 && <p className="hint">Rien d'attribué pour l'instant.</p>}
       {shown.map((t) => (
         <div key={t.project.id} className="total-row">
           <div>
             <span>
-              <i style={{ background: t.project.color }} />
+              <i className="dot" style={{ background: t.project.color, boxShadow: `0 0 8px ${t.project.color}` }} />
               {t.project.name}
             </span>
             <strong>{formatDuration(t.totalUs)}</strong>
           </div>
           <div className="bar">
-            <span style={{ width: `${(t.totalUs / max) * 100}%`, background: t.project.color }} />
+            <span
+              style={{
+                width: `${(t.totalUs / max) * 100}%`,
+                background: t.project.color,
+                boxShadow: `0 0 10px ${t.project.color}`,
+              }}
+            />
           </div>
         </div>
       ))}
@@ -449,10 +868,9 @@ function Totals({ review, onManageProjects }: { review: Review; onManageProjects
         <dd>{formatDuration(review.privateUs)}</dd>
       </dl>
       <p className="hint">
-        Le temps reconnu par les mots-clés d'un projet est attribué d'office. Seul ce qui reste ambigu apparaît à
-        gauche.
+        Le temps reconnu par les mots-clés d'un projet est attribué d'office. Seul ce qui reste ambigu est à classer.
       </p>
-      <button className="link" onClick={onManageProjects}>
+      <button className="link" style={{ alignSelf: "flex-start" }} onClick={onManageProjects}>
         Gérer les projets : mots-clés, dossiers, sites
       </button>
     </aside>
@@ -462,7 +880,7 @@ function Totals({ review, onManageProjects }: { review: Review; onManageProjects
 function TimeSheet({ review }: { review: Review }) {
   const rows = review.totals.filter((t) => t.totalUs > 0);
   return (
-    <section className="sheet">
+    <section className="glass card sheet">
       <h2>Feuille de temps</h2>
       <table>
         <thead>
@@ -526,10 +944,10 @@ function ManualTime(props: {
 
   return (
     <section className="item-group">
-      <h2>
+      <h3>
         Temps hors ordinateur
         <span>réunion en salle, téléphone, déplacement</span>
-      </h2>
+      </h3>
       {review.manual.map((m) => {
         const p = name(m.projectId);
         return (
@@ -552,7 +970,7 @@ function ManualTime(props: {
         );
       })}
       {projects.length === 0 ? (
-        <p className="hint">Crée d'abord un projet depuis un élément à classer.</p>
+        <p className="hint">Crée d'abord un projet, pendant le classement ou dans Projets.</p>
       ) : !open ? (
         <div>
           <button className="option new" onClick={() => setOpen(true)}>
@@ -645,7 +1063,7 @@ function DailyReportCard({ day, onError }: { day: string; onError: (e: string | 
   const dirty = text !== (saved ?? draft);
 
   return (
-    <section className="sheet report">
+    <section className="glass card report">
       <h2>Daily report</h2>
       <p className="hint">
         Brouillon tiré de la feuille de temps, de tes commits dans les dossiers déclarés et des appels. Modifie-le

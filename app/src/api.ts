@@ -166,6 +166,20 @@ export interface PastedProject extends NewProject {
   problem: string | null;
 }
 
+/** One day of the history: worked time is attributed time, never raw activity. */
+export interface DayRhythm {
+  day: string;
+  validated: boolean;
+  workedUs: number;
+  unassignedUs: number;
+  /** Measured activity of imported v0 history, without project. */
+  v0Us: number;
+  projects: { projectId: number; us: number }[];
+}
+
+/** Days of `[from, to]` (YYYY-MM-DD) with any capture; empty days are left out. */
+export const getRhythm = (from: string, to: string) => invoke<DayRhythm[]>("get_rhythm", { from, to });
+
 export const listProjects = () => invoke<Project[]>("list_projects");
 export const previewProjects = (text: string) => invoke<PastedProject[]>("preview_projects", { text });
 export const createProjects = (list: NewProject[]) => invoke<Project[]>("create_projects", { list });

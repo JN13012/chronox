@@ -12,6 +12,7 @@ mod projects;
 mod recorder;
 mod report;
 mod review;
+mod rhythm;
 mod segmenter;
 mod storage;
 mod timeline;
@@ -149,8 +150,20 @@ fn parse_day(day: &str) -> Result<NaiveDate, String> {
 fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
     let date = parse_day(day)?;
     let (from, to) = timeline::local_day_bounds(date).ok_or("invalid local day")?;
+    let segments = storage.segments_between(from, to).map_err(|e| e.to_string())?;
+    let manual = storage.manual_entries(day).map_err(|e| e.to_string())?;
+    review_of(storage, day, date, (from, to), &segments, manual)
+}
+
+fn review_of(
+    storage: &Storage,
+    day: &str,
+    date: NaiveDate,
+    (from, to): (i64, i64),
+    segments: &[storage::StoredSegment],
+    manual: Vec<review::ManualEntry>,
+) -> Result<Review, String> {
     let err = |e: storage::StorageError| e.to_string();
-    let segments = storage.segments_between(from, to).map_err(err)?;
     let projects = storage.projects().map_err(err)?;
     let assignments = storage.assignments_for_day(day).map_err(err)?;
     let since = date
@@ -160,14 +173,13 @@ fn load_review(storage: &Storage, day: &str) -> Result<Review, String> {
         .to_string();
     let history = storage.assignment_history(&since, day).map_err(err)?;
     let validated_utc_ms = storage.day_validated(day).map_err(err)?;
-    let manual = storage.manual_entries(day).map_err(err)?;
     let folder_minutes = storage.folder_activity_between(from, to).map_err(err)?;
     let local_hour = |ms: i64| Local.timestamp_millis_opt(ms).single().map_or(0, |d| d.hour());
     Ok(review::build_review(&review::ReviewInput {
         day: day.to_string(),
         from,
         to,
-        segments: &segments,
+        segments,
         projects: &projects,
         assignments: &assignments,
         manual: &manual,
@@ -186,6 +198,31 @@ fn with_storage<T>(core: &Core, f: impl FnOnce(&Storage) -> Result<T, String>) -
 #[tauri::command]
 fn get_review(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<Review, String> {
     with_storage(&core, |s| load_review(s, &day))
+}
+
+/// One summary per day of `[from, to]` (local days) that has any capture or
+/// time added by hand; empty days are left out.
+#[tauri::command]
+fn get_rhythm(from: String, to: String, core: tauri::State<'_, Arc<Core>>) -> Result<Vec<rhythm::DayRhythm>, String> {
+    let (first, last) = (parse_day(&from)?, parse_day(&to)?);
+    if last < first || (last - first).num_days() >= rhythm::MAX_DAYS {
+        return Err(format!("période invalide : {from} – {to}"));
+    }
+    with_storage(&core, |s| {
+        let mut out = Vec::new();
+        for date in first.iter_days().take_while(|d| *d <= last) {
+            let day = date.format("%Y-%m-%d").to_string();
+            let bounds = timeline::local_day_bounds(date).ok_or("invalid local day")?;
+            let segments = s.segments_between(bounds.0, bounds.1).map_err(|e| e.to_string())?;
+            let manual = s.manual_entries(&day).map_err(|e| e.to_string())?;
+            if segments.is_empty() && manual.is_empty() {
+                continue;
+            }
+            let review = review_of(s, &day, date, bounds, &segments, manual)?;
+            out.push(rhythm::summarize(&review, &segments));
+        }
+        Ok(out)
+    })
 }
 
 fn store_choice(storage: &Storage, day: &str, item: &review::ReviewItem, target: Target) -> Result<(), String> {
@@ -857,6 +894,7 @@ pub fn run() {
             pause_capture,
             resume_capture,
             get_review,
+            get_rhythm,
             assign_item,
             accept_suggestions,
             create_project,
