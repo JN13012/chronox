@@ -3,6 +3,7 @@ import { LiveStatus, getAutostart, getStatus, setAutostart } from "./api";
 import { formatHourMinute } from "./format";
 import EveningReview from "./EveningReview";
 import Inspector from "./Inspector";
+import Projects from "./Projects";
 import "./App.css";
 import "./EveningReview.css";
 
@@ -18,7 +19,7 @@ const STATE_LABEL: Record<LiveStatus["state"], string> = {
   uncertain: "Mesure incertaine : portion exclue",
 };
 
-type Tab = "review" | "measure";
+type Tab = "review" | "projects" | "measure";
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("review");
@@ -43,6 +44,9 @@ export default function App() {
           <button className={tab === "review" ? "on" : ""} aria-pressed={tab === "review"} onClick={() => setTab("review")}>
             Journée
           </button>
+          <button className={tab === "projects" ? "on" : ""} aria-pressed={tab === "projects"} onClick={() => setTab("projects")}>
+            Projets
+          </button>
           <button className={tab === "measure" ? "on" : ""} aria-pressed={tab === "measure"} onClick={() => setTab("measure")}>
             Mesure brute
           </button>
@@ -65,11 +69,9 @@ export default function App() {
       )}
       {error && <p className="alert">{error}</p>}
 
-      {tab === "review" ? (
-        <EveningReview onError={onError} />
-      ) : (
-        <Inspector status={status} onStatus={setStatus} onError={onError} />
-      )}
+      {tab === "review" && <EveningReview onError={onError} onManageProjects={() => setTab("projects")} />}
+      {tab === "projects" && <Projects onError={onError} />}
+      {tab === "measure" && <Inspector status={status} onStatus={setStatus} onError={onError} />}
     </main>
   );
 }

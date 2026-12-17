@@ -568,3 +568,70 @@ button.primary {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+/* Projects screen */
+.projects-screen {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .projects-screen {
+    grid-template-columns: 1fr;
+  }
+}
+
+.projects-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.projects-card h2 {
+  margin: 0;
+}
+
+.new-project,
+.subfolders {
+  display: flex;
+  gap: 8px;
+}
+
+.new-project input,
+.subfolders input {
+  flex: 1;
+  min-width: 0;
+}
+
+.projects-card textarea.paste {
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 8px;
+  resize: vertical;
+}
+
+.paste-preview {
+  font-size: 13px;
+}
+
+.paste-preview td.kw-list {
+  max-width: 260px;
+}
+
+.paste-preview tr.blocked td {
+  color: var(--muted);
+}
+
+.paste-preview td.problem {
+  color: #b8336a;
+  white-space: nowrap;
+}

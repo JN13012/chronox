@@ -154,3 +154,19 @@ export interface DailyReport {
 
 export const getDailyReport = (day: string) => invoke<DailyReport>("get_daily_report", { day });
 export const saveDailyReport = (day: string, text: string) => invoke<void>("save_daily_report", { day, text });
+
+export interface NewProject {
+  name: string;
+  folders: string[];
+  sites: string[];
+}
+
+export interface PastedProject extends NewProject {
+  problem: string | null;
+}
+
+export const listProjects = () => invoke<Project[]>("list_projects");
+export const previewProjects = (text: string) => invoke<PastedProject[]>("preview_projects", { text });
+export const createProjects = (list: NewProject[]) => invoke<Project[]>("create_projects", { list });
+export const renameProject = (id: number, name: string) => invoke<Project[]>("rename_project", { id, name });
+export const listSubfolders = (path: string) => invoke<string[]>("list_subfolders", { path });

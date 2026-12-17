@@ -118,9 +118,126 @@ pub fn normalize_folders(folders: &[String]) -> (Vec<String>, Vec<String>) {
     (dedup_ci(ok), rejected)
 }
 
+/// A project read from pasted text, before creation.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewProject {
+    pub name: String,
+    pub folders: Vec<String>,
+    pub sites: Vec<String>,
+}
+
+fn looks_like_path(s: &str) -> bool {
+    let b = s.as_bytes();
+    (b.len() >= 3 && b[0].is_ascii_alphabetic() && b[1] == b':' && matches!(b[2], b'\\' | b'/'))
+        || s.starts_with("\\\\")
+        || s.starts_with('/')
+}
+
+fn last_part(s: &str) -> &str {
+    s.trim_end_matches(['\\', '/']).rsplit(['\\', '/']).next().unwrap_or(s)
+}
+
+/// Reads pasted projects, one per line. A line is a name, a folder path, a
+/// site, or a name followed by folders and sites separated by tabs, `;` or
+/// `|` (as pasted from a spreadsheet). A name is taken from the folder or the
+/// site when the line has none. Same names are merged.
+pub fn parse_pasted(text: &str) -> Vec<NewProject> {
+    let mut out: Vec<NewProject> = Vec::new();
+    for line in text.lines() {
+        let mut line = line.trim();
+        for bullet in ["- ", "* ", "• "] {
+            line = line.strip_prefix(bullet).unwrap_or(line).trim();
+        }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let mut draft = NewProject::default();
+        for (i, part) in line.split(['\t', ';', '|']).map(|p| p.trim().trim_matches('"').trim()).enumerate() {
+            if part.is_empty() {
+                continue;
+            }
+            if looks_like_path(part) {
+                draft.folders.push(part.to_string());
+            } else if let Some(site) = normalize_site(part).filter(|_| !part.contains(' ')) {
+                draft.sites.push(site);
+            } else if i == 0 {
+                draft.name = part.split_whitespace().collect::<Vec<_>>().join(" ");
+            }
+        }
+        if draft.name.is_empty() {
+            draft.name = match (draft.folders.first(), draft.sites.first()) {
+                (Some(f), _) => last_part(f).to_string(),
+                (None, Some(s)) => last_part(s).to_string(),
+                (None, None) => continue,
+            };
+        }
+        match out.iter_mut().find(|p| p.name.eq_ignore_ascii_case(&draft.name)) {
+            Some(p) => {
+                p.folders.extend(draft.folders);
+                p.sites.extend(draft.sites);
+            }
+            None => out.push(draft),
+        }
+    }
+    for p in &mut out {
+        p.folders = dedup_ci(std::mem::take(&mut p.folders));
+        p.sites = dedup_ci(std::mem::take(&mut p.sites));
+    }
+    out
+}
+
+/// Visible subfolders of a folder, sorted, without build or tool folders.
+pub fn subfolders(parent: &str) -> std::io::Result<Vec<String>> {
+    let mut out: Vec<String> = std::fs::read_dir(parent)?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().to_string();
+            (!name.starts_with('.') && !crate::folders::is_ignored(&name)).then(|| e.path().display().to_string())
+        })
+        .collect();
+    out.sort_by_key(|p| p.to_lowercase());
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pasted_lines_give_names_folders_and_sites() {
+        let text = "Chronox\n\
+                    - C:\\Users\\moi\\WorkShop\\Site client\\\n\
+                    https://github.com/equipe/api-paie\n\
+                    Refonte\tD:\\dev\\refonte;figma.com/file/abc\n\
+                    # commentaire\n\
+                    \n\
+                    chronox | C:\\dev\\chronox\n\
+                    Version 2.1 du site";
+        let got = parse_pasted(text);
+        let names: Vec<&str> = got.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, vec!["Chronox", "Site client", "api-paie", "Refonte", "Version 2.1 du site"]);
+        assert_eq!(got[0].folders, vec!["C:\\dev\\chronox"]);
+        assert_eq!(got[1].folders, vec!["C:\\Users\\moi\\WorkShop\\Site client\\"]);
+        assert_eq!(got[2].sites, vec!["github.com/equipe/api-paie"]);
+        assert_eq!(got[3].folders, vec!["D:\\dev\\refonte"]);
+        assert_eq!(got[3].sites, vec!["figma.com/file/abc"]);
+        assert!(got[4].sites.is_empty());
+    }
+
+    #[test]
+    fn subfolders_skip_hidden_and_build_folders() {
+        let root = std::env::temp_dir().join(format!("chronox-sub-{}", std::process::id()));
+        for d in ["beta", "Alpha", ".git", "node_modules"] {
+            std::fs::create_dir_all(root.join(d)).unwrap();
+        }
+        std::fs::write(root.join("file.txt"), "x").unwrap();
+        let got = subfolders(&root.display().to_string()).unwrap();
+        let names: Vec<&str> = got.iter().map(|p| last_part(p)).collect();
+        assert_eq!(names, vec!["Alpha", "beta"]);
+        std::fs::remove_dir_all(&root).unwrap();
+    }
 
     #[test]
     fn sites_are_reduced_to_host_and_path_prefix() {

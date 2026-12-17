@@ -356,6 +356,35 @@ impl Storage {
         })
     }
 
+    /// Creates several projects at once: all of them, or none.
+    pub fn create_projects(&self, list: &[Project], now_utc_ms: i64) -> Result<()> {
+        let tx = self.conn.unchecked_transaction()?;
+        for p in list {
+            tx.execute(
+                "INSERT INTO projects (name, color, keywords, folders, sites, created_utc_ms)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![
+                    p.name,
+                    p.color,
+                    keywords_json(&p.keywords),
+                    keywords_json(&p.folders),
+                    keywords_json(&p.sites),
+                    now_utc_ms
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub fn rename_project(&self, id: i64, name: &str, keywords: &[String]) -> Result<()> {
+        self.conn.execute(
+            "UPDATE projects SET name = ?2, keywords = ?3 WHERE id = ?1",
+            params![id, name, keywords_json(keywords)],
+        )?;
+        Ok(())
+    }
+
     /// Replaces the keywords, folders and sites of a project.
     pub fn set_project_details(&self, id: i64, keywords: &[String], folders: &[String], sites: &[String]) -> Result<()> {
         self.conn.execute(

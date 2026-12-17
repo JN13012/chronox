@@ -236,10 +236,7 @@ fn accept_suggestions(day: String, core: tauri::State<'_, Arc<Core>>) -> Result<
 
 #[tauri::command]
 fn create_project(name: String, core: tauri::State<'_, Arc<Core>>) -> Result<Project, String> {
-    let name = name.trim().to_string();
-    if name.is_empty() || name.chars().count() > 60 {
-        return Err("le nom du projet doit faire de 1 à 60 caractères".into());
-    }
+    let name = check_project_name(&name)?;
     with_storage(&core, |s| {
         let count = s.projects().map_err(|e| e.to_string())?.len();
         let color = review::PROJECT_COLORS[count % review::PROJECT_COLORS.len()];
@@ -288,6 +285,110 @@ fn set_project_details(
     })?;
     watch_folders(&core, &list);
     Ok(list)
+}
+
+const PROJECT_NAME_MAX: usize = 60;
+
+fn check_project_name(name: &str) -> Result<String, String> {
+    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.is_empty() || name.chars().count() > PROJECT_NAME_MAX {
+        return Err(format!("le nom du projet doit faire de 1 à {PROJECT_NAME_MAX} caractères"));
+    }
+    Ok(name)
+}
+
+#[tauri::command]
+fn list_projects(core: tauri::State<'_, Arc<Core>>) -> Result<Vec<Project>, String> {
+    with_storage(&core, |s| s.projects().map_err(|e| e.to_string()))
+}
+
+/// A pasted project as it would be created, with what prevents it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PastedProject {
+    #[serde(flatten)]
+    draft: projects::NewProject,
+    /// Why it cannot be created as is; `None` when it can.
+    problem: Option<String>,
+}
+
+#[tauri::command]
+fn preview_projects(text: String, core: tauri::State<'_, Arc<Core>>) -> Result<Vec<PastedProject>, String> {
+    let existing = with_storage(&core, |s| s.projects().map_err(|e| e.to_string()))?;
+    Ok(projects::parse_pasted(&text)
+        .into_iter()
+        .map(|draft| {
+            let (_, missing) = projects::normalize_folders(&draft.folders);
+            let problem = if let Err(e) = check_project_name(&draft.name) {
+                Some(e)
+            } else if existing.iter().any(|p| p.name.eq_ignore_ascii_case(&draft.name)) {
+                Some("existe déjà".into())
+            } else if !missing.is_empty() {
+                Some(format!("dossier introuvable : {}", missing.join(", ")))
+            } else {
+                None
+            };
+            PastedProject { draft, problem }
+        })
+        .collect())
+}
+
+/// Creates the pasted projects in one go. Each name is its first keyword.
+#[tauri::command]
+fn create_projects(list: Vec<projects::NewProject>, core: tauri::State<'_, Arc<Core>>) -> Result<Vec<Project>, String> {
+    let all = with_storage(&core, |s| {
+        let existing = s.projects().map_err(|e| e.to_string())?;
+        let mut new: Vec<Project> = Vec::new();
+        for draft in &list {
+            let name = check_project_name(&draft.name)?;
+            if existing.iter().chain(new.iter()).any(|p| p.name.eq_ignore_ascii_case(&name)) {
+                return Err(format!("un projet « {name} » existe déjà"));
+            }
+            let (folders, missing) = projects::normalize_folders(&draft.folders);
+            if !missing.is_empty() {
+                return Err(format!("dossier introuvable : {}", missing.join(", ")));
+            }
+            let color = review::PROJECT_COLORS[(existing.len() + new.len()) % review::PROJECT_COLORS.len()];
+            new.push(Project {
+                id: 0,
+                keywords: vec![name.clone()],
+                name,
+                color: color.into(),
+                folders,
+                sites: projects::normalize_sites(&draft.sites),
+            });
+        }
+        s.create_projects(&new, Local::now().timestamp_millis()).map_err(|e| e.to_string())?;
+        s.projects().map_err(|e| e.to_string())
+    })?;
+    watch_folders(&core, &all);
+    Ok(all)
+}
+
+/// Renames a project; the old name, if it was a keyword, becomes the new one.
+#[tauri::command]
+fn rename_project(id: i64, name: String, core: tauri::State<'_, Arc<Core>>) -> Result<Vec<Project>, String> {
+    let name = check_project_name(&name)?;
+    with_storage(&core, |s| {
+        let list = s.projects().map_err(|e| e.to_string())?;
+        let p = list.iter().find(|p| p.id == id).ok_or("projet introuvable")?;
+        let keywords: Vec<String> = p
+            .keywords
+            .iter()
+            .map(|k| if k.eq_ignore_ascii_case(&p.name) { name.clone() } else { k.clone() })
+            .collect();
+        s.rename_project(id, &name, &projects::normalize_keywords(&keywords)).map_err(|e| {
+            if e.is_unique_violation() { format!("un projet « {name} » existe déjà") } else { e.to_string() }
+        })?;
+        s.projects().map_err(|e| e.to_string())
+    })
+}
+
+/// Subfolders of a folder, to declare one project per folder.
+#[tauri::command]
+fn list_subfolders(path: String) -> Result<Vec<String>, String> {
+    let folder = projects::normalize_folder(&path).ok_or("chemin absolu attendu, ex. C:\\Users\\moi\\projets")?;
+    projects::subfolders(&folder).map_err(|e| format!("dossier illisible : {e}"))
 }
 
 /// Watches the folders of these projects, and only those, and matches
@@ -760,7 +861,12 @@ pub fn run() {
             delete_manual_entry,
             get_source_stats,
             get_daily_report,
-            save_daily_report
+            save_daily_report,
+            list_projects,
+            preview_projects,
+            create_projects,
+            rename_project,
+            list_subfolders
         ])
         .build(tauri::generate_context!())
         .expect("error while building the Chronox application");
