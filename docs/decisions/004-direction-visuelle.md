@@ -31,8 +31,17 @@ disposition avant le code.
 6. **Pas de records, de séries ni de comparaisons en pourcentage.** Seul un
    signal de charge neutre (semaines au-dessus de 45 h) est affiché.
 
+7. **Thème « orbites du temps »** : une orbite est un cycle (jour, semaine,
+   année). Le fond est une illustration générée pour Chronox (planète aux
+   anneaux gradués comme un cadran, montagnes au crépuscule), réduite en
+   `app/src/assets/background.jpg` ; l'original est dans `ref/`. Le logo est
+   l'emblème redessiné en SVG : planète, anneau incliné qui passe devant,
+   lune cyan comme repère de temps (`app/src/assets/logo.svg`). Les icônes
+   de l'application sont générées par `npx tauri icon` depuis
+   `app/src-tauri/icons/source/app-icon.svg`, rendu en PNG 1024 px.
+
 ## Reste pour l'étape 8
 
-Logo définitif en SVG, illustration de fond éventuelle (droits commerciaux
-vérifiés), onboarding, réglages regroupés, objectif annuel (avec l'étape 7),
-tests utilisateurs.
+Vérifier que les conditions du générateur d'images autorisent l'usage
+commercial du fond, onboarding, réglages regroupés, objectif annuel (avec
+l'étape 7), police de titre intégrée si on la valide, tests utilisateurs.

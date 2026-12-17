@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Source of the application icons: `npx tauri icon` renders every size from its PNG. -->
+  <defs>
+    <radialGradient id="bg" cx="70%" cy="20%" r="95%">
+      <stop offset="0" stop-color="#2a1d6b"/>
+      <stop offset="0.6" stop-color="#110c33"/>
+      <stop offset="1" stop-color="#070519"/>
+    </radialGradient>
+    <radialGradient id="planet" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#4b37b8"/>
+      <stop offset="0.55" stop-color="#1c1250"/>
+      <stop offset="1" stop-color="#0b0826"/>
+    </radialGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="330" y1="700" x2="700" y2="300">
+      <stop offset="0.35" stop-color="#7c5cff" stop-opacity="0"/>
+      <stop offset="0.7" stop-color="#a78bfa" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#f1eeff"/>
+    </linearGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="112" y1="0" x2="912" y2="0">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="0.65" stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#bg)"/>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="none" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="10"/>
+  <g transform="rotate(-18 512 512)">
+    <path d="M112 512 A400 122 0 0 1 912 512" fill="none" stroke="url(#ring)" stroke-width="46" opacity="0.45"/>
+  </g>
+  <circle cx="512" cy="512" r="250" fill="url(#planet)"/>
+  <circle cx="512" cy="512" r="238" fill="none" stroke="url(#rim)" stroke-width="26"/>
+  <g transform="rotate(-18 512 512)">
+    <path d="M112 512 A400 122 0 0 0 912 512" fill="none" stroke="url(#ring)" stroke-width="46"/>
+    <circle cx="818" cy="590" r="42" fill="#67e8f9"/>
+  </g>
+</svg>

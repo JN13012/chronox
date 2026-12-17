@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Chronox emblem: a planet whose tilted orbit passes in front, with a moon as the time mark. -->
+  <defs>
+    <radialGradient id="planet" cx="38%" cy="32%" r="75%">
+      <stop offset="0" stop-color="#4b37b8"/>
+      <stop offset="0.55" stop-color="#1c1250"/>
+      <stop offset="1" stop-color="#0b0826"/>
+    </radialGradient>
+    <linearGradient id="rim" gradientUnits="userSpaceOnUse" x1="20" y1="45" x2="45" y2="18">
+      <stop offset="0.35" stop-color="#7c5cff" stop-opacity="0"/>
+      <stop offset="0.7" stop-color="#a78bfa" stop-opacity="0.85"/>
+      <stop offset="1" stop-color="#f1eeff"/>
+    </linearGradient>
+    <linearGradient id="ring" gradientUnits="userSpaceOnUse" x1="4" y1="0" x2="60" y2="0">
+      <stop offset="0" stop-color="#8b6cff"/>
+      <stop offset="0.65" stop-color="#c4b5fd"/>
+      <stop offset="1" stop-color="#ffffff"/>
+    </linearGradient>
+  </defs>
+  <g transform="rotate(-18 32 32)">
+    <path d="M4 32 A28 8.5 0 0 1 60 32" fill="none" stroke="url(#ring)" stroke-width="3" opacity="0.45"/>
+  </g>
+  <circle cx="32" cy="32" r="18" fill="url(#planet)"/>
+  <circle cx="32" cy="32" r="17.2" fill="none" stroke="url(#rim)" stroke-width="1.8"/>
+  <g transform="rotate(-18 32 32)">
+    <path d="M4 32 A28 8.5 0 0 0 60 32" fill="none" stroke="url(#ring)" stroke-width="3"/>
+    <circle cx="53.4" cy="37.5" r="2.8" fill="#67e8f9"/>
+  </g>
+</svg>

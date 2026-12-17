@@ -7,6 +7,7 @@ import History from "./History";
 import Inspector from "./Inspector";
 import Projects from "./Projects";
 import Rhythm from "./Rhythm";
+import logoUrl from "./assets/logo.svg";
 import "./App.css";
 import "./EveningReview.css";
 
@@ -180,53 +181,12 @@ export default function App() {
 }
 
 function Logo() {
-  return (
-    <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
-      <defs>
-        <linearGradient id="logoG" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#c4b5fd" />
-          <stop offset="1" stopColor="#67e8f9" />
-        </linearGradient>
-      </defs>
-      <circle cx="18" cy="18" r="14" fill="none" stroke="url(#logoG)" strokeWidth="2.4" />
-      <path d="M18 10v8l5 3" stroke="#f1eeff" strokeWidth="2.4" strokeLinecap="round" fill="none" />
-      <circle cx="30" cy="8" r="2.6" fill="#67e8f9" />
-    </svg>
-  );
+  return <img src={logoUrl} width={40} height={40} alt="" style={{ filter: "drop-shadow(0 0 8px rgba(167, 139, 250, 0.55))" }} />;
 }
 
+/** Background illustration, see the .decor rule in App.css. */
 function Decor() {
-  return (
-    <div className="decor" aria-hidden="true">
-      <div className="stars" />
-      <div className="planet" />
-      <div className="haze" />
-      <svg viewBox="0 0 1440 320" preserveAspectRatio="none">
-        <defs>
-          <linearGradient id="mtBack" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#3a2a8f" stopOpacity="0.75" />
-            <stop offset="1" stopColor="#0b0822" />
-          </linearGradient>
-          <linearGradient id="mtFront" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#1a1245" />
-            <stop offset="1" stopColor="#070519" />
-          </linearGradient>
-        </defs>
-        <path
-          d="M0 320 L0 150 L40 168 L75 128 L110 152 L150 96 L185 140 L215 122 L260 176 L300 132 L330 150 L380 84 L420 128 L450 112 L500 160 L540 118 L575 138 L620 70 L660 120 L700 104 L745 150 L790 112 L830 136 L880 88 L920 130 L960 116 L1010 164 L1050 120 L1090 140 L1140 78 L1180 126 L1220 108 L1270 156 L1310 120 L1350 138 L1400 98 L1440 122 L1440 320 Z"
-          fill="url(#mtBack)"
-          stroke="rgba(196,181,253,0.45)"
-          strokeWidth="1.5"
-        />
-        <path
-          d="M0 320 L0 236 L60 214 L100 232 L160 190 L210 226 L250 208 L320 248 L380 206 L430 228 L490 184 L550 236 L600 214 L660 250 L720 200 L770 224 L830 192 L900 244 L950 220 L1010 254 L1070 204 L1120 230 L1180 196 L1240 240 L1300 214 L1360 236 L1440 206 L1440 320 Z"
-          fill="url(#mtFront)"
-          stroke="rgba(139,108,255,0.35)"
-          strokeWidth="1"
-        />
-      </svg>
-    </div>
-  );
+  return <div className="decor" aria-hidden="true" />;
 }
 
 function AutostartToggle({ onError }: { onError: (e: string) => void }) {
